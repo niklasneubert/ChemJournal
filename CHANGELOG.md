@@ -2,6 +2,12 @@
 
 🇩🇪 [Deutsche Version](CHANGELOG.de.md)
 
+## 1.3.0 – 25 November 2026 (macOS)
+
+- Reworked the workup and analysis forms. Frequently used fields appear first, with additional details available on demand. Liquid–liquid extraction and HPLC/UHPLC have dedicated forms.
+- Added cyclic voltammetry with electrode and electrolyte details, scan parameters, and peak-potential evaluation. HPLC, GC-MS and LC-MS have distinct method icons.
+- Earlier analysis entries retain their recorded values and linked files when opened in the revised forms. Calculations such as optical rotation and Stern–Volmer fits now check the required inputs.
+
 ## 1.2.3 – 24 November 2026 (macOS)
 
 - Show an optional storage column beside the reagent name. Tick a reagent as added, or drag the whole row to change its position. The reference reagent and its calculated equivalents stay consistent.

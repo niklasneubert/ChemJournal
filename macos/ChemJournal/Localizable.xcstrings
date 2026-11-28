@@ -1,6 +1,806 @@
 {
   "sourceLanguage": "de",
   "strings": {
+    "Cyclovoltammetrie (CV)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cyclic voltammetry (CV)"
+          }
+        }
+      }
+    },
+    "Cyclovoltammogramm": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cyclic voltammogram"
+          }
+        }
+      }
+    },
+    "Analytkonzentration": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Analyte concentration"
+          }
+        }
+      }
+    },
+    "Leitelektrolyt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supporting electrolyte"
+          }
+        }
+      }
+    },
+    "Leitelektrolytkonzentration": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supporting electrolyte concentration"
+          }
+        }
+      }
+    },
+    "Arbeitselektrode": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Working electrode"
+          }
+        }
+      }
+    },
+    "Gegenelektrode": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Counter electrode"
+          }
+        }
+      }
+    },
+    "Referenzelektrode / Fülllösung": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reference electrode / filling solution"
+          }
+        }
+      }
+    },
+    "Bezug der angegebenen Potentiale": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reported potential scale"
+          }
+        }
+      }
+    },
+    "Interner Standard / Kalibrierung": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Internal standard / calibration"
+          }
+        }
+      }
+    },
+    "Scanrate": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan rate"
+          }
+        }
+      }
+    },
+    "Startpotential": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Initial potential"
+          }
+        }
+      }
+    },
+    "Erstes Umkehrpotential": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "First vertex potential"
+          }
+        }
+      }
+    },
+    "Zweites Umkehrpotential": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Second vertex potential"
+          }
+        }
+      }
+    },
+    "Endpotential": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Final potential"
+          }
+        }
+      }
+    },
+    "Anzahl Zyklen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Number of cycles"
+          }
+        }
+      }
+    },
+    "Redoxpaar / Zuordnung": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Redox couple / assignment"
+          }
+        }
+      }
+    },
+    "Ausgewerteter Zyklus": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cycle analysed"
+          }
+        }
+      }
+    },
+    "Anodisches Peakpotential Epa": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anodic peak potential Epa"
+          }
+        }
+      }
+    },
+    "Kathodisches Peakpotential Epc": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cathodic peak potential Epc"
+          }
+        }
+      }
+    },
+    "Peakstrom ipa (basislinienkorrigiert)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anodic peak current ipa (baseline corrected)"
+          }
+        }
+      }
+    },
+    "Peakstrom ipc (basislinienkorrigiert)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cathodic peak current ipc (baseline corrected)"
+          }
+        }
+      }
+    },
+    "Fläche der Arbeitselektrode": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Working electrode area"
+          }
+        }
+      }
+    },
+    "Atmosphäre": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atmosphere"
+          }
+        }
+      }
+    },
+    "iR-Kompensation / Widerstand": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iR compensation / resistance"
+          }
+        }
+      }
+    },
+    "Potentiostat / Messprogramm": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Potentiostat / acquisition program"
+          }
+        }
+      }
+    },
+    "Voltammogramm · E (V) und I (µA), eine Zeile je Messpunkt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voltammogram · E (V) and I (µA), one measurement per line"
+          }
+        }
+      }
+    },
+    "Peakmittelpotential": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peak midpoint potential"
+          }
+        }
+      }
+    },
+    "%lld Messpunkte · %lld nicht lesbare Zeilen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld data points · %2$lld unreadable lines"
+          }
+        }
+      }
+    },
+    "Flüssig-Flüssig-Extraktion": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liquid–liquid extraction"
+          }
+        }
+      }
+    },
+    "Reinheit / Umsatz (Altbestand)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Purity / conversion (legacy value)"
+          }
+        }
+      }
+    },
+    "Reinheit (Altbestand)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Purity (legacy value)"
+          }
+        }
+      }
+    },
+    "Schmelzbereich (von–bis)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Melting range (start–end)"
+          }
+        }
+      }
+    },
+    "Kopftemperatur / Siedebereich": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Head temperature / boiling range"
+          }
+        }
+      }
+    },
+    "Messfrequenz des beobachteten Kerns": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frequency of the observed nucleus"
+          }
+        }
+      }
+    },
+    "Begleit-DC · Rf des Produkts": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Monitoring TLC · product Rf"
+          }
+        }
+      }
+    },
+    "Formel für berechnetes m/z": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Formula for calculated m/z"
+          }
+        }
+      }
+    },
+    "Peakflächenanteil": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peak area percentage"
+          }
+        }
+      }
+    },
+    "Kalibrierter Gehalt (Basis angeben)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calibrated assay (state basis)"
+          }
+        }
+      }
+    },
+    "Bestimmter Umsatz": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measured conversion"
+          }
+        }
+      }
+    },
+    "Auswertung / Standard / Bezugspeak": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quantitation / standard / reference peak"
+          }
+        }
+      }
+    },
+    "Referenz für δ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chemical shift reference"
+          }
+        }
+      }
+    },
+    "Weitere Kernfrequenzen (Kern und MHz)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other frequencies (nucleus and MHz)"
+          }
+        }
+      }
+    },
+    "Auflösung": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resolution"
+          }
+        }
+      }
+    },
+    "Blindprobe / Referenz": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blank / reference"
+          }
+        }
+      }
+    },
+    "Dynamische Löschung vorausgesetzt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dynamic quenching assumed"
+          }
+        }
+      }
+    },
+    "Pulssequenz / Pulsabstände": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pulse sequence / delays"
+          }
+        }
+      }
+    },
+    "Spin-Fänger": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spin trap"
+          }
+        }
+      }
+    },
+    "Phasenzuordnung / Referenzmuster": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Phase assignment / reference pattern"
+          }
+        }
+      }
+    },
+    "Schrittweite in 2θ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Step size in 2θ"
+          }
+        }
+      }
+    },
+    "Verwendete Wellenlänge": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wavelength used"
+          }
+        }
+      }
+    },
+    "Probenauftrag": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sample loading"
+          }
+        }
+      }
+    },
+    "Schicht / Trägermaterial": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Layer / support"
+          }
+        }
+      }
+    },
+    "Spurenbelegung / Vergleichsprobe": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lane assignments / reference sample"
+          }
+        }
+      }
+    },
+    "Verbleib der Mutterlauge": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disposition of mother liquor"
+          }
+        }
+      }
+    },
+    "Fraktion / Vorlage": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fraction / receiver"
+          }
+        }
+      }
+    },
+    "Beobachtung beim Erwärmen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Observation on heating"
+          }
+        }
+      }
+    },
+    "Literaturquelle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Literature source"
+          }
+        }
+      }
+    },
+    "Referenzbedingungen vergleichbar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comparable reference conditions"
+          }
+        }
+      }
+    },
+    "Quelle / Referenzbedingungen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Source / reference conditions"
+          }
+        }
+      }
+    },
+    "Phasensystem / Lösungsmittel": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Phase system / solvents"
+          }
+        }
+      }
+    },
+    "Anzahl und Volumen je Extraktion": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Number of extractions and volume per extraction"
+          }
+        }
+      }
+    },
+    "Weiterverwendete Phase": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Phase retained"
+          }
+        }
+      }
+    },
+    "Waschschritte": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Washes"
+          }
+        }
+      }
+    },
+    "Trocknung / Filtration": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drying / filtration"
+          }
+        }
+      }
+    },
+    "Beobachtungen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Observations"
+          }
+        }
+      }
+    },
+    "Säule / Abmessungen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Column / dimensions"
+          }
+        }
+      }
+    },
+    "Mobile Phasen / Gradient": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mobile phases / gradient"
+          }
+        }
+      }
+    },
+    "Detektionswellenlänge": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detection wavelength"
+          }
+        }
+      }
+    },
+    "Peak und Retentionszeit (min)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peak and retention time (min)"
+          }
+        }
+      }
+    },
+    "Säulentemperatur": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Column temperature"
+          }
+        }
+      }
+    },
+    "Weitere Angaben": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Additional details"
+          }
+        }
+      }
+    },
+    "Weitere Angaben (%lld ausgefüllt)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Additional details (%lld filled in)"
+          }
+        }
+      }
+    },
+    "Mehrere Angaben kombinieren": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select multiple items"
+          }
+        }
+      }
+    },
+    "Drehwert relativ zur Referenz": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rotation relative to reference"
+          }
+        }
+      }
+    },
+    "Drehwertverhältnis %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rotation ratio %@"
+          }
+        }
+      }
+    },
+    "Offen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unspecified"
+          }
+        }
+      }
+    },
+    "mM (Standard)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "mM (default)"
+          }
+        }
+      }
+    },
+    "Bestätigt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirmed"
+          }
+        }
+      }
+    },
+    "Ungeklärt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Undetermined"
+          }
+        }
+      }
+    },
     " (Kopie)": {
       "localizations": {
         "en": {

@@ -84,7 +84,7 @@ struct AnalysisTests {
         #expect(column.results.first?.value == "72 %")
         let recryst = AnalysisEntry(method: .recrystallization, values: ["crudeMass": "500", "crystalMass": "410"])
         #expect(recryst.results.first?.value == "82 %")
-        let uv = AnalysisEntry(method: .uvVis, values: ["concentration": "1e-5", "absorbance": "0.45", "lambdaMax": "350"])
+        let uv = AnalysisEntry(method: .uvVis, values: ["concentration": "1e-5", "pathLength": "1", "absorbance": "0.45", "lambdaMax": "350"])
         #expect(uv.results.first?.value == "ε = 45 000 L·mol⁻¹·cm⁻¹")
         #expect(uv.summary.contains("λmax = 350 nm (ε = 45 000"))
     }
@@ -131,9 +131,9 @@ struct AnalysisTests {
     func opticalRotation() {
         let e = AnalysisEntry(method: .opticalRotation, values: ["measured": "+0.253", "concentration": "1.00", "pathLength": "1",
                                                                 "wavelength": "589 nm (Na-D)", "temperature": "20", "solvent": "CHCl₃",
-                                                                "literature": "+26.0"])
+                                                                "comparison": "Bestätigt", "literature": "+26.0"])
         #expect(e.results.map(\.value) == ["[α] = +25.3", "97 %"])
-        #expect(e.summary == "Drehwert: [α]D²⁰ = +25.3 (c 1.00, CHCl₃); Literatur: +26.0; optische Reinheit 97 %")
+        #expect(e.summary == "Drehwert: [α]D²⁰ = +25.3 (c 1.00, CHCl₃); Literatur: +26.0; Drehwertverhältnis 97 %. Referenzbedingungen vergleichbar Bestätigt")
         // Direkt abgelesener Wert, andere Wellenlänge, negatives Vorzeichen
         let f = AnalysisEntry(method: .opticalRotation, values: ["specific": "−12.4", "wavelength": "546 nm (Hg)", "temperature": "25"])
         #expect(f.summary == "Drehwert: [α]₅₄₆²⁵ = −12.4")
@@ -203,10 +203,10 @@ struct AnalysisNestingTests {
         let rows = [0.0, 1, 2, 3, 4, 5].map { c in "\(c)\t\(1000 / (1 + 0.134 * c))" }
         var e = AnalysisEntry(method: .sternVolmer)
         e.values = ["fluorophore": "5CzBN", "fluorophoreConc": "15", "solvent": "MeCN", "excitation": "427",
-                    "quencher": "Salz 1", "tau0": "10", "data": "c (mM)\tI\n" + rows.joined(separator: "\n")]
+                    "quencher": "Salz 1", "dynamic": "Bestätigt", "tau0": "10", "data": "c (mM)\tI\n" + rows.joined(separator: "\n")]
         #expect(e.sternVolmerPoints.count == 6)
         let fit = try #require(e.sternVolmerFit)
-        #expect(abs(fit.ksv - 0.134) < 1e-9 && abs(fit.ksvPerMolar - 134) < 1e-6 && fit.r2 > 0.9999)
+        #expect(abs(fit.ksv - 0.134) < 1e-9 && abs(fit.ksvPerMolar - 134) < 1e-6 && (fit.r2 ?? 0) > 0.9999)
         #expect(e.results.first?.value == "134 M⁻¹ (0.134 mM⁻¹)")
         #expect(e.results.last?.value == "1.34 × 10¹⁰ M⁻¹·s⁻¹")
         #expect(e.heading == "Stern-Volmer")

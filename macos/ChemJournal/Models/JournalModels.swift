@@ -110,10 +110,16 @@ nonisolated struct Stage: Identifiable, Hashable, Codable, Sendable {
         reactionImageData = try c.decodeIfPresent(Data.self, forKey: .reactionImageData)
         isExpanded = try c.decode(Bool.self, forKey: .isExpanded)
         createdAt = try c.decode(Date.self, forKey: .createdAt)
-        if let entries = try c.decodeIfPresent([AnalysisEntry].self, forKey: .analyses) {
-            analyses = entries
-        } else {
-            analyses = (try c.decodeIfPresent([AnalysisFile].self, forKey: .analysisFiles) ?? []).map(AnalysisEntry.migrated(from:))
+        analyses = try c.decodeIfPresent([AnalysisEntry].self, forKey: .analyses) ?? []
+        // Some imports contain both representations with extra attachments in the flat list.
+        // Count exact matches so repeated links and differing descriptions survive a round trip.
+        var represented = Dictionary(analyses.flatMap(\.files).map { ($0, 1) }, uniquingKeysWith: +)
+        for file in try c.decodeIfPresent([AnalysisFile].self, forKey: .analysisFiles) ?? [] {
+            if represented[file, default: 0] > 0 {
+                represented[file, default: 0] -= 1
+            } else {
+                analyses.append(AnalysisEntry.migrated(from: file))
+            }
         }
     }
 

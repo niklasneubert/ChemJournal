@@ -43,18 +43,22 @@ nonisolated struct AnalysisField: Identifiable, Sendable {
 }
 
 nonisolated enum AnalysisMethod: String, CaseIterable, Sendable {
-    case nmr, ir, uvVis, sternVolmer, ms, gcms, lcms, epr, xrd, column, tlc, gc, recrystallization, distillation, meltingPoint, opticalRotation, other
+    case nmr, ir, uvVis, sternVolmer, ms, gcms, lcms, epr, xrd, column, tlc, gc, recrystallization, distillation, meltingPoint, opticalRotation, other, extraction, hplc, cv
 
     var group: AnalysisGroup {
         switch self {
         case .nmr, .ir, .uvVis, .sternVolmer, .ms, .gcms, .lcms, .epr, .xrd: .spectroscopy
-        case .column, .tlc, .gc, .recrystallization, .distillation: .purification
+        case .column, .recrystallization, .distillation, .extraction: .purification
+        case .tlc, .gc, .hplc, .cv: .spectroscopy
         case .meltingPoint, .opticalRotation, .other: .other
         }
     }
 
     var title: String {
         switch self {
+        case .extraction: String(localized: "Flüssig-Flüssig-Extraktion")
+        case .cv: String(localized: "Cyclovoltammetrie (CV)")
+        case .hplc: "HPLC / UHPLC"
         case .nmr: String(localized: "NMR-Spektroskopie")
         case .ir: String(localized: "IR-Spektroskopie")
         case .uvVis: String(localized: "UV/Vis-Spektroskopie")
@@ -99,6 +103,9 @@ nonisolated enum AnalysisMethod: String, CaseIterable, Sendable {
     /// Stern-Volmer-Gerade, MS-Strichspektrum, EPR-Ableitungssignal, Bragg-Reflexion, [α] im Drehpfeil); die übrigen sind SF Symbols.
     var symbol: String {
         switch self {
+        case .extraction: "drop"
+        case .hplc: "method.hplc"
+        case .cv: "method.cv"
         case .nmr: "method.nmr"
         case .ir: "method.ir"
         case .uvVis: "method.uvVis"
@@ -126,12 +133,31 @@ nonisolated enum AnalysisMethod: String, CaseIterable, Sendable {
 
     static let nmrSolvents = ["CDCl₃", "DMSO-d₆", "CD₃OD", "C₆D₆", "CD₂Cl₂", "Aceton-d₆", "CD₃CN", "D₂O", "THF-d₈", "Toluol-d₈"]
     static let nmrExperiments = ["¹H", "¹³C{¹H}", "¹⁹F", "³¹P{¹H}", "¹¹B", "²⁹Si", "DEPT-135", "COSY", "HSQC", "HMBC", "NOESY"]
-    static let twoDimensional: Set<String> = ["DEPT-135", "COSY", "HSQC", "HMBC", "NOESY"]
+    static let namedExperiments: Set<String> = ["DEPT-135", "COSY", "HSQC", "HMBC", "NOESY"]
     static let solvents = ["MeCN", "MeOH", "EtOH", "CH₂Cl₂", "CHCl₃", "THF", "Toluol", "DMSO", "H₂O", "Cyclohexan", "n-Hexan"]
 
     var fields: [AnalysisField] {
+        let existing = originalFields.map { field in
+            let label: String
+            switch (self, field.key) {
+            case (.gc, "purity"), (.gcms, "purity"): label = String(localized: "Reinheit / Umsatz (Altbestand)")
+            case (.lcms, "purity"): label = String(localized: "Reinheit (Altbestand)")
+            case (.meltingPoint, "found"): label = String(localized: "Schmelzbereich (von–bis)")
+            case (.distillation, "boilingPoint"): label = String(localized: "Kopftemperatur / Siedebereich")
+            case (.nmr, "frequency"): label = String(localized: "Messfrequenz des beobachteten Kerns")
+            case (.column, "rf"): label = String(localized: "Begleit-DC · Rf des Produkts")
+            case (.ms, "formula"): label = String(localized: "Formel für berechnetes m/z")
+            default: return field
+            }
+            return AnalysisField(key: field.key, label: label, kind: field.kind)
+        }
+        return existing + extraFields
+    }
+
+    private var originalFields: [AnalysisField] {
         let notes = AnalysisField(key: "notes", label: String(localized: "Bemerkungen"), kind: .multiline)
         switch self {
+        case .extraction, .hplc, .cv: return []
         case .nmr:
             return [
                 // Mehrere Kerne, wenn eine verknüpfte Datei mehrere Spektren enthält
@@ -187,7 +213,7 @@ nonisolated enum AnalysisMethod: String, CaseIterable, Sendable {
             return [
                 AnalysisField(key: "kind", label: String(localized: "Art"), kind: .choice(["HRMS", "LRMS"])),
                 AnalysisField(key: "ionization", label: String(localized: "Ionisierung"),
-                              kind: .choice(["ESI", "APCI", "EI", "CI", "MALDI", "APPI", "FD", "GC-MS (EI)", "LC-MS (ESI)"])),
+                              kind: .choice(["ESI", "APCI", "EI", "CI", "MALDI", "APPI", "FD"])),
                 AnalysisField(key: "polarity", label: String(localized: "Modus"),
                               kind: .choice([String(localized: "positiv"), String(localized: "negativ")])),
                 AnalysisField(key: "formula", label: String(localized: "Summenformel"), kind: .text),
@@ -294,7 +320,7 @@ nonisolated enum AnalysisMethod: String, CaseIterable, Sendable {
             return [
                 AnalysisField(key: "eluent", label: String(localized: "Eluent"), kind: .text),
                 AnalysisField(key: "detection", label: String(localized: "Detektion"),
-                              kind: .choice(["UV 254 nm", "UV 365 nm", "KMnO₄", "Vanillin", String(localized: "Anisaldehyd"), "CAM",
+                              kind: .multiChoice(["UV 254 nm", "UV 365 nm", "KMnO₄", "Vanillin", String(localized: "Anisaldehyd"), "CAM",
                                              "Ninhydrin", String(localized: "Iod"), String(localized: "Bromkresolgrün")])),
                 AnalysisField(key: "rf", label: String(localized: "Rf-Werte"), kind: .text),
                 notes,
@@ -323,7 +349,7 @@ nonisolated enum AnalysisMethod: String, CaseIterable, Sendable {
         case .distillation:
             return [
                 AnalysisField(key: "technique", label: String(localized: "Art"),
-                              kind: .choice([String(localized: "einfach"), String(localized: "fraktioniert"), String(localized: "Vakuum"),
+                              kind: .multiChoice([String(localized: "einfach"), String(localized: "fraktioniert"), String(localized: "Vakuum"),
                                              String(localized: "Kugelrohr"), String(localized: "Wasserdampf")])),
                 AnalysisField(key: "pressure", label: String(localized: "Druck"), kind: .number(unit: "mbar")),
                 AnalysisField(key: "boilingPoint", label: String(localized: "Siedepunkt (Kopf)"), kind: .number(unit: "°C")),
@@ -382,7 +408,8 @@ nonisolated enum AnalysisMethod: String, CaseIterable, Sendable {
         case .distillation: ["technique"]
         case .meltingPoint: ["method"]
         case .opticalRotation: ["wavelength", "temperature", "solvent", "pathLength"]
-        case .other: []
+        case .other, .hplc, .extraction: []
+        case .cv: ["solvent", "electrolyte", "electrolyteConc", "working", "counter", "reference", "scanRate"]
         }
     }
 }
@@ -405,6 +432,7 @@ nonisolated struct AnalysisResult: Hashable, Sendable {
 nonisolated struct AnalysisEntry: Identifiable, Hashable, Codable, Sendable {
     var id = UUID()
     var method: AnalysisMethod
+    private var unrecognizedMethod: String?
     /// Welche Probe ("Produkt 3", "Rohprodukt").
     var sample: String = ""
     var values: [String: String] = [:]
@@ -424,13 +452,35 @@ nonisolated struct AnalysisEntry: Identifiable, Hashable, Codable, Sendable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
-        method = try c.decodeIfPresent(AnalysisMethod.self, forKey: .method) ?? .other
+        let name = try c.decodeIfPresent(String.self, forKey: .method) ?? AnalysisMethod.other.rawValue
+        let recognized = AnalysisMethod(rawValue: name)
+        method = recognized ?? .other
+        unrecognizedMethod = recognized == nil ? name : nil
         sample = try c.decodeIfPresent(String.self, forKey: .sample) ?? ""
         values = try c.decodeIfPresent([String: String].self, forKey: .values) ?? [:]
         files = try c.decodeIfPresent([AnalysisFile].self, forKey: .files) ?? []
         isExpanded = try c.decodeIfPresent(Bool.self, forKey: .isExpanded) ?? true
         createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
         parentID = try c.decodeIfPresent(UUID.self, forKey: .parentID)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(method == .other ? unrecognizedMethod ?? method.rawValue : method.rawValue, forKey: .method)
+        try c.encode(sample, forKey: .sample)
+        try c.encode(values, forKey: .values)
+        try c.encode(files, forKey: .files)
+        try c.encode(isExpanded, forKey: .isExpanded)
+        try c.encode(createdAt, forKey: .createdAt)
+        try c.encodeIfPresent(parentID, forKey: .parentID)
+    }
+
+    var additionalStoredFields: [AnalysisField] {
+        let known = Set(method.fields.map(\.key))
+        return values.keys.filter { !known.contains($0) }.sorted().map {
+            AnalysisField(key: $0, label: $0, kind: .multiline)
+        }
     }
 
     /// Hält die Ordnung gültig: Ein untergeordneter Eintrag gehört immer zum nächsten Eintrag oberster Ebene davor.
@@ -459,8 +509,8 @@ nonisolated struct AnalysisEntry: Identifiable, Hashable, Codable, Sendable {
             // "¹H, ¹³C{¹H}, COSY" → "¹H/¹³C{¹H}-NMR, COSY"
             let nuclei = Self.list(value("nucleus"))
             guard !nuclei.isEmpty else { return "NMR" }
-            let oneD = nuclei.filter { !AnalysisMethod.twoDimensional.contains($0) }
-            let twoD = nuclei.filter { AnalysisMethod.twoDimensional.contains($0) }
+            let oneD = nuclei.filter { !AnalysisMethod.namedExperiments.contains($0) }
+            let twoD = nuclei.filter { AnalysisMethod.namedExperiments.contains($0) }
             return ((oneD.isEmpty ? [] : [oneD.joined(separator: "/") + "-NMR"]) + twoD).joined(separator: ", ")
         case .epr:
             // "CW-EPR", "Puls-EPR", "ENDOR" … oder schlicht "EPR"
@@ -478,7 +528,7 @@ nonisolated struct AnalysisEntry: Identifiable, Hashable, Codable, Sendable {
             return method.shortTitle
         case .other:
             let title = value("title")
-            return title.isEmpty ? method.title : title
+            return title.isEmpty ? unrecognizedMethod ?? method.title : title
         default:
             return method.title
         }
@@ -489,21 +539,21 @@ nonisolated struct AnalysisEntry: Identifiable, Hashable, Codable, Sendable {
     /// Berechnete Werte, sobald die nötigen Felder ausgefüllt sind.
     var results: [AnalysisResult] {
         switch method {
+        case .cv: return cvPeakResults
         case .ms:
-            guard let calc = number("mzCalc"), let found = number("mzFound"), calc > 0 else { return [] }
+            guard value("kind").uppercased() == "HRMS", let calc = number("mzCalc"), let found = number("mzFound"), calc > 0, found > 0 else { return [] }
             let ppm = (found - calc) / calc * 1e6
             return [AnalysisResult(label: String(localized: "Massenabweichung"), value: "Δ = \(Self.signed(ppm, digits: 1)) ppm")]
         case .uvVis:
             guard let a = number("absorbance"), let c = number("concentration"), c > 0 else { return [] }
-            let d = number("pathLength") ?? 1
-            guard d > 0 else { return [] }
+            guard let d = number("pathLength"), d > 0 else { return [] }
             return [AnalysisResult(label: String(localized: "Extinktionskoeffizient"),
                                    value: "ε = \(Self.grouped(a / (c * d))) L·mol⁻¹·cm⁻¹")]
         case .sternVolmer:
             guard let fit = sternVolmerFit else { return [] }
             var r = [AnalysisResult(label: "K_SV", value: Self.sternVolmerConstant(fit.ksvPerMolar)),
-                     AnalysisResult(label: "R²", value: String(format: "%.4f", fit.r2))]
-            if let tau0 = number("tau0"), tau0 > 0 {
+                     AnalysisResult(label: "R²", value: fit.r2.map { String(format: "%.4f", $0) } ?? "–")]
+            if value("dynamic") == "Bestätigt", let tau0 = number("tau0"), tau0 > 0 {
                 r.append(AnalysisResult(label: "k_q", value: Self.scientific(fit.ksvPerMolar / (tau0 * 1e-9)) + " M⁻¹·s⁻¹"))
             }
             return r
@@ -518,8 +568,8 @@ nonisolated struct AnalysisEntry: Identifiable, Hashable, Codable, Sendable {
             if value("specific").isEmpty, let computed = computedSpecificRotation {
                 r.append(AnalysisResult(label: String(localized: "Spezifischer Drehwert"), value: "[α] = \(Self.rotation(computed))"))
             }
-            if let specific = specificRotation, let lit = Self.signedNumber(value("literature")), lit != 0 {
-                r.append(AnalysisResult(label: String(localized: "Optische Reinheit"), value: String(format: "%.0f %%", specific / lit * 100)))
+            if value("comparison") == "Bestätigt", let specific = specificRotation, let lit = Self.signedNumber(value("literature")), lit != 0 {
+                r.append(AnalysisResult(label: String(localized: "Drehwert relativ zur Referenz"), value: String(format: "%.0f %%", specific / lit * 100)))
             }
             return r
         default:
@@ -542,7 +592,7 @@ nonisolated struct AnalysisEntry: Identifiable, Hashable, Codable, Sendable {
         /// K_SV in der Eintragseinheit⁻¹ (z. B. mM⁻¹).
         let ksv: Double
         let ksvPerMolar: Double
-        let r2: Double
+        let r2: Double?
         let i0: Double
         static func == (a: Self, b: Self) -> Bool { a.ksv == b.ksv && a.r2 == b.r2 && a.i0 == b.i0 && a.ratios.count == b.ratios.count }
         func hash(into h: inout Hasher) { h.combine(ksv); h.combine(r2); h.combine(i0) }
@@ -551,7 +601,7 @@ nonisolated struct AnalysisEntry: Identifiable, Hashable, Codable, Sendable {
     /// Einheit von [Q] in den Messpunkten (Standard mM) und ihr Faktor zu mol/L.
     var quencherUnit: (name: String, toMolar: Double) {
         switch value("quencherUnit") {
-        case "µM", "uM": ("µM", 1e-6)
+        case "µM", "μM", "uM": ("µM", 1e-6)
         case "M": ("M", 1)
         default: ("mM", 1e-3)
         }
@@ -569,7 +619,7 @@ nonisolated struct AnalysisEntry: Identifiable, Hashable, Codable, Sendable {
                 ? t.split(whereSeparator: { $0 == "\t" || $0 == " " || $0 == ";" }).map { $0.replacingOccurrences(of: ",", with: ".") }
                 : t.split(separator: ",").map(String.init))
             let nums = parts.compactMap { Double($0.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "−", with: "-")) }
-            guard parts.count >= 2, nums.count >= 2, nums[0] >= 0, nums[1] > 0 else { return nil }
+            guard parts.count == 2, nums.count == 2, nums.allSatisfy(\.isFinite), nums[0] >= 0, nums[1] > 0 else { return nil }
             return SternVolmerPoint(concentration: nums[0], signal: nums[1])
         }
     }
@@ -577,6 +627,7 @@ nonisolated struct AnalysisEntry: Identifiable, Hashable, Codable, Sendable {
     /// Ausgleichsgerade durch (0 | 1). I₀ ist der Mittelwert aller Punkte mit [Q] = 0; braucht I₀ und mindestens
     /// einen Punkt mit [Q] > 0.
     var sternVolmerFit: SternVolmerFit? {
+        guard ["", "mM", "M", "µM", "μM", "uM"].contains(value("quencherUnit")) else { return nil }
         let pts = sternVolmerPoints
         let blanks = pts.filter { $0.concentration == 0 }.map(\.signal)
         guard !blanks.isEmpty else { return nil }
@@ -585,10 +636,11 @@ nonisolated struct AnalysisEntry: Identifiable, Hashable, Codable, Sendable {
         let quenched = ratios.filter { $0.x > 0 }
         guard !quenched.isEmpty else { return nil }
         let ksv = quenched.reduce(0) { $0 + $1.x * ($1.y - 1) } / quenched.reduce(0) { $0 + $1.x * $1.x }
+        guard ratios.allSatisfy({ $0.y.isFinite }), ksv.isFinite, (ksv / quencherUnit.toMolar).isFinite else { return nil }
         let mean = ratios.reduce(0) { $0 + $1.y } / Double(ratios.count)
         let ssRes = ratios.reduce(0) { $0 + pow($1.y - (1 + ksv * $1.x), 2) }
         let ssTot = ratios.reduce(0) { $0 + pow($1.y - mean, 2) }
-        let r2 = ssTot > 0 ? 1 - ssRes / ssTot : 1
+        let r2 = ssTot > 0 ? 1 - ssRes / ssTot : nil
         return SternVolmerFit(ratios: ratios, ksv: ksv, ksvPerMolar: ksv / quencherUnit.toMolar, r2: r2, i0: i0)
     }
 
@@ -618,8 +670,7 @@ nonisolated struct AnalysisEntry: Identifiable, Hashable, Codable, Sendable {
     /// [α] = 100 · α / (l · c) mit c in g/100 mL und l in dm (ohne Angabe 1 dm).
     private var computedSpecificRotation: Double? {
         guard let alpha = Self.signedNumber(value("measured")), let c = number("concentration"), c > 0 else { return nil }
-        let l = number("pathLength") ?? 1
-        guard l > 0 else { return nil }
+        guard let l = number("pathLength"), l > 0 else { return nil }
         return 100 * alpha / (l * c)
     }
 
@@ -630,7 +681,8 @@ nonisolated struct AnalysisEntry: Identifiable, Hashable, Codable, Sendable {
     static func signedNumber(_ text: String) -> Double? {
         let t = text.replacingOccurrences(of: "−", with: "-").replacingOccurrences(of: "+", with: "")
             .replacingOccurrences(of: "°", with: "").replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces)
-        return t.isEmpty ? nil : Double(t)
+        guard let number = Double(t), number.isFinite else { return nil }
+        return number
     }
 
     /// "+25.3", "−4.12": immer mit Vorzeichen, bei kleinen Werten zwei Nachkommastellen.
@@ -642,7 +694,7 @@ nonisolated struct AnalysisEntry: Identifiable, Hashable, Codable, Sendable {
         let sup: [Character: Character] = ["0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹", "-": "⁻", ".": "·"]
         let wl = value("wavelength")
         let nm = String(wl.prefix { $0.isNumber })
-        let lambda = wl.isEmpty || nm == "589" || wl.contains("D") ? "D" : String(nm.compactMap { sub[$0] })
+        let lambda = nm == "589" || wl.contains("D") ? "D" : String(nm.compactMap { sub[$0] })
         let temp = String(value("temperature").compactMap { sup[$0] })
         return "[α]" + lambda + temp
     }
@@ -655,8 +707,9 @@ nonisolated struct AnalysisEntry: Identifiable, Hashable, Codable, Sendable {
     private func number(_ key: String) -> Double? {
         let v = value(key).replacingOccurrences(of: ",", with: ".")
         guard !v.isEmpty else { return nil }
-        if let d = parseDecimal(v) { return d }
-        return Double(v)   // "1e-5"
+        if let d = parseDecimal(v), d.isFinite { return d }
+        guard let number = Double(v), number.isFinite else { return nil }
+        return number
     }
 
     private static func signed(_ v: Double, digits: Int) -> String {
@@ -729,7 +782,7 @@ nonisolated struct AnalysisEntry: Identifiable, Hashable, Codable, Sendable {
             var parts: [String] = []
             if !value("quencher").isEmpty { parts.append(String(localized: "Quencher \(value("quencher"))")) }
             let pts = sternVolmerPoints
-            if !pts.isEmpty {
+            if !pts.isEmpty, ["", "mM", "M", "µM", "μM", "uM"].contains(value("quencherUnit")) {
                 let isLifetime = value("observable").contains("τ")
                 let maxC = pts.map(\.concentration).max() ?? 0
                 let maxText = String(format: "%g", maxC)
@@ -751,8 +804,8 @@ nonisolated struct AnalysisEntry: Identifiable, Hashable, Codable, Sendable {
                 parts.append("α = \(value("measured"))°")
             }
             if !value("literature").isEmpty { parts.append(String(localized: "Literatur: \(value("literature"))")) }
-            if let purity = results.first(where: { $0.label == String(localized: "Optische Reinheit") }) {
-                parts.append(String(localized: "optische Reinheit \(purity.value)"))
+            if let purity = results.first(where: { $0.label == String(localized: "Drehwert relativ zur Referenz") }) {
+                parts.append(String(localized: "Drehwertverhältnis \(purity.value)"))
             }
             if !parts.isEmpty { line += ": " + parts.joined(separator: "; ") }
         case .epr:
@@ -775,12 +828,21 @@ nonisolated struct AnalysisEntry: Identifiable, Hashable, Codable, Sendable {
             if !parts.isEmpty { line += ": " + parts.joined(separator: "; ") }
         default:
             // Übrige Methoden: alle ausgefüllten Felder als "Bezeichnung Wert Einheit", Bemerkungen am Ende
-            let skip: Set<String> = method == .other ? ["title", "notes"] : ["notes"]
+            let skip: Set<String> = method == .other ? ["title", "notes"] : (method == .cv ? ["trace", "notes"] : ["notes"])
             let parts = method.fields.filter { !skip.contains($0.key) && !value($0.key).isEmpty }.map { f -> String in
                 let v = value(f.key)
                 return "\(f.label) \(v)\(f.unit.map { " \($0)" } ?? "")"
             } + results.map { "\($0.label) \($0.value)" }
             line = heading + (parts.isEmpty ? "" : ": " + parts.joined(separator: ", "))
+        }
+        if [.nmr, .ms, .ir, .uvVis, .sternVolmer, .opticalRotation, .epr].contains(method) {
+            let extra = method.extraFields.filter { !value($0.key).isEmpty }.map { field in
+                field.label + " " + value(field.key) + (field.unit.map { " " + $0 } ?? "")
+            }
+            if !extra.isEmpty { line += ". " + extra.joined(separator: ", ") }
+        }
+        for field in additionalStoredFields where !value(field.key).isEmpty {
+            line += ". " + field.label + " " + value(field.key)
         }
         if !notes.isEmpty, method != .other { line += ". " + notes }
         if method == .other, !notes.isEmpty { line += ": " + notes }
@@ -819,6 +881,10 @@ nonisolated struct AnalysisEntry: Identifiable, Hashable, Codable, Sendable {
             entry = AnalysisEntry(method: .gcms)
         } else if has(["lcms", "lc-ms", "hplc-ms", "uplc-ms"]) {
             entry = AnalysisEntry(method: .lcms)
+        } else if has(["hplc", "uhplc", "uplc"]) {
+            entry = AnalysisEntry(method: .hplc)
+        } else if has(["cyclovoltammetrie", "zyklovoltammetrie", "cyclic voltammetry", "cv"]) {
+            entry = AnalysisEntry(method: .cv)
         } else if has(["hrms", "ms", "esi", "maldi", "apci", "masse", "mass"]) {
             entry = AnalysisEntry(method: .ms)
             if has(["hrms"]) { entry.values["kind"] = "HRMS" }

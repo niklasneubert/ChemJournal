@@ -291,6 +291,7 @@ struct AnalysisEntryCard: View {
                     SternVolmerChartView(fit: fit, unit: entry.quencherUnit.name,
                                          isLifetime: entry.value("observable").contains("τ"), tint: entry.method.tint)
                 }
+                if entry.method == .cv { CyclicVoltammogramView(raw: entry.value("trace")) }
                 files
             } else {
                 LaTeXText(text: entry.summary) {
@@ -391,8 +392,29 @@ struct AnalysisEntryCard: View {
 
     // MARK: Formular
 
+    @State private var showsDetails = false
     private var form: some View {
-        let fields = entry.method.fields
+        let fields = entry.method.fields.filter { entry.includesField($0) }
+        let details = fields.filter { entry.isDetail($0.key) } + entry.additionalStoredFields
+        return VStack(alignment: .leading, spacing: 12) {
+            fieldGroup(fields.filter { !entry.isDetail($0.key) })
+            if let hint = entry.inputHint {
+                Label { Text(verbatim: hint) } icon: { Image(systemName: "info.circle") }
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if !details.isEmpty {
+                let filled = details.filter { !entry.value($0.key).isEmpty }.count
+                DisclosureGroup(isExpanded: $showsDetails) {
+                    fieldGroup(details).padding(.top, 6)
+                } label: {
+                    Text(filled == 0 ? "Weitere Angaben" : "Weitere Angaben (\(filled) ausgefüllt)")
+                        .font(.subheadline)
+                }
+            }
+        }
+    }
+
+    private func fieldGroup(_ fields: [AnalysisField]) -> some View {
         return VStack(alignment: .leading, spacing: 10) {
             let short = fields.filter { !$0.isMultiline }
             if !short.isEmpty {
@@ -405,7 +427,12 @@ struct AnalysisEntryCard: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(verbatim: field.label).font(.caption).foregroundStyle(.secondary)
                     // Mit Formel-Vorschau wie bei Vorgehen/Beobachtung (LaTeX: $…$, \ce{…})
-                    LaTeXEditorView(title: nil, text: value(field.key), minHeight: 44)
+                    if entry.method == .cv, field.key == "trace" {
+                        TextEditor(text: value(field.key)).font(.system(.body, design: .monospaced))
+                            .frame(height: 84).accessibilityLabel(field.label)
+                    } else {
+                        LaTeXEditorView(title: nil, text: value(field.key), minHeight: 44)
+                    }
                 }
             }
         }
@@ -415,14 +442,23 @@ struct AnalysisEntryCard: View {
     private func fieldCell(_ field: AnalysisField) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(verbatim: field.label).font(.caption).foregroundStyle(.secondary)
-            HStack(spacing: 4) {
-                // Leerer Platzhalter: ohne ihn zeigt macOS die Feldbezeichnung grau im Feld
-                TextField(text: value(field.key), prompt: Text(verbatim: "")) { Text(verbatim: field.label) }
-                    .textFieldStyle(.roundedBorder)
-                    .focused($focusedKey, equals: field.key)
-                    .latexPreview(value(field.key).wrappedValue, isEditing: focusedKey == field.key) { focusedKey = field.key }
-                // Vorschläge oder Einheit in gleich breitem Platz, damit die Eingabefelder bündig sind
-                fieldAccessory(field).frame(width: (field.unit?.count ?? 0) > 4 ? 72 : 44, alignment: .leading)
+            if ["quencherUnit", "comparison", "dynamic"].contains(field.key), case .choice(let options) = field.kind {
+                let raw = value(field.key).wrappedValue
+                Picker(field.label, selection: value(field.key)) {
+                    Text(field.key == "quencherUnit" ? "mM (Standard)" : "Offen").tag("")
+                    if !raw.isEmpty && !options.contains(raw) { Text(verbatim: raw).tag(raw) }
+                    ForEach(options, id: \.self) { Text(LocalizedStringKey($0)).tag($0) }
+                }.labelsHidden()
+            } else {
+                HStack(spacing: 4) {
+                    // Leerer Platzhalter: ohne ihn zeigt macOS die Feldbezeichnung grau im Feld
+                    TextField(text: value(field.key), prompt: Text(verbatim: "")) { Text(verbatim: field.label) }
+                        .textFieldStyle(.roundedBorder)
+                        .focused($focusedKey, equals: field.key)
+                        .latexPreview(value(field.key).wrappedValue, isEditing: focusedKey == field.key) { focusedKey = field.key }
+                    // Vorschläge oder Einheit in gleich breitem Platz, damit die Eingabefelder bündig sind
+                    fieldAccessory(field).frame(width: (field.unit?.count ?? 0) > 4 ? 72 : 44, alignment: .leading)
+                }
             }
         }
     }
@@ -513,7 +549,7 @@ private struct MultiChoiceButton: View {
     var body: some View {
         Button { show = true } label: { Image(systemName: "chevron.down") }
             .buttonStyle(.borderless)
-            .help("Einen oder mehrere auswählen – z. B. wenn eine Datei mehrere Spektren enthält")
+            .help("Mehrere Angaben kombinieren")
             .popover(isPresented: $show, arrowEdge: .bottom) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Mehrfachauswahl möglich").font(.caption).foregroundStyle(.secondary)

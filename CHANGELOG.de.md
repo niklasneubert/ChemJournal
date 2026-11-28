@@ -2,6 +2,12 @@
 
 🇬🇧 [English version](CHANGELOG.md)
 
+## 1.3.0 – 25. November 2026 (macOS)
+
+- Die Formulare für Aufarbeitung und Analytik zeigen häufig benötigte Felder zuerst. Weitere Angaben lassen sich aufklappen. Flüssig-Flüssig-Extraktion und HPLC/UHPLC haben eigene Formulare.
+- Cyclovoltammetrie erfasst Elektroden, Elektrolyt, Scanparameter und Peakpotentiale zur Auswertung. HPLC, GC-MS und LC-MS haben eigene Methodensymbole.
+- Beim Öffnen älterer Analytikeinträge bleiben erfasste Werte und Dateiverknüpfungen in den überarbeiteten Formularen erhalten. Berechnungen wie Drehwert und Stern–Volmer-Auswertung prüfen die benötigten Eingaben.
+
 ## 1.2.3 – 24. November 2026 (macOS)
 
 - Die optionale Spalte „Lager“ steht neben dem Namen. Zugegebene Chemikalien lassen sich abhaken und ganze Zeilen verschieben. Bezugschemikalie und berechnete Äquivalente bleiben beim Umsortieren erhalten.

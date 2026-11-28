@@ -257,6 +257,7 @@ struct HTMLGenerator {
                 h += "<br><span class='files'>\(String(localized: "Dateien")): \(names)</span>"
             }
             h += "</p>"
+            if entry.method == .cv { h += CVTrace(entry.value("trace")).pdfGraphic }
         }
         return h + "</div></div>"
     }
