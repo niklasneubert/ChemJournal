@@ -2,6 +2,12 @@
 
 🇩🇪 [Deutsche Version](CHANGELOG.de.md)
 
+## 1.2.3 – 24 November 2026 (macOS)
+
+- Show an optional storage column beside the reagent name. Tick a reagent as added, or drag the whole row to change its position. The reference reagent and its calculated equivalents stay consistent.
+- Fixed a crash that could occur when switching experiments or editing a table after a row had moved or been removed.
+- Since the previous public release, the Mac app also includes integrated web tools and AI chat, Stern–Volmer analysis with a plot, and improved unit formatting in PDF exports.
+
 ## 1.2.2 – 5 November 2026 (macOS and Linux)
 
 - **Hyphenated methods GC-MS and LC-MS** in “Purification & analysis” (analysis group), each with its own form: GC-MS

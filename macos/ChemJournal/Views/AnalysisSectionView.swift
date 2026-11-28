@@ -35,9 +35,9 @@ struct AnalysisSectionView: View {
                     }
                 }
             }
-            ForEach($entries) { $entry in
+            ForEach(entries) { entry in
                 if isVisible(entry) {
-                AnalysisEntryCard(entry: $entry,
+                AnalysisEntryCard(entry: $entries.element(entry),
                                   onDuplicate: { duplicate(entry.id) },
                                   onMove: { move(entry.id, by: $0) },
                                   onDelete: { delete(entry.id) },
@@ -253,6 +253,8 @@ extension AnalysisMethod {
 /// Karte eines Eintrags: Kopf (Methode, Probe, Aktionen), Formular der Methode, berechnete Werte, Dateien.
 struct AnalysisEntryCard: View {
     @Binding var entry: AnalysisEntry
+    /// Gerade bearbeitetes Feld ("sample" oder Feldschlüssel) – dort zeigt die Formel-Vorschau den Quelltext.
+    @FocusState private var focusedKey: String?
     var onDuplicate: () -> Void
     var onMove: (Int) -> Void
     var onDelete: () -> Void
@@ -285,9 +287,15 @@ struct AnalysisEntryCard: View {
                         }
                     }
                 }
+                if entry.method == .sternVolmer, let fit = entry.sternVolmerFit {
+                    SternVolmerChartView(fit: fit, unit: entry.quencherUnit.name,
+                                         isLifetime: entry.value("observable").contains("τ"), tint: entry.method.tint)
+                }
                 files
             } else {
-                Text(verbatim: entry.summary).font(.callout).foregroundStyle(.secondary).lineLimit(2).textSelection(.enabled)
+                LaTeXText(text: entry.summary) {
+                    Text(verbatim: entry.summary).font(.callout).foregroundStyle(.secondary).lineLimit(2).textSelection(.enabled)
+                }
             }
         }
         .padding(12)
@@ -344,6 +352,8 @@ struct AnalysisEntryCard: View {
             Text(verbatim: entry.heading).font(.subheadline.weight(.semibold))
             TextField("Probe", text: $entry.sample)
                 .textFieldStyle(.plain).font(.subheadline).foregroundStyle(.secondary)
+                .focused($focusedKey, equals: "sample")
+                .latexPreview(entry.sample, isEditing: focusedKey == "sample", style: .line(12, secondary: true, padding: "0"), boxed: false) { focusedKey = "sample" }
                 .frame(minWidth: 120, maxWidth: 260)
             Spacer()
             if !entry.isExpanded, childCount > 0 {
@@ -394,14 +404,8 @@ struct AnalysisEntryCard: View {
             ForEach(fields.filter(\.isMultiline)) { field in
                 VStack(alignment: .leading, spacing: 3) {
                     Text(verbatim: field.label).font(.caption).foregroundStyle(.secondary)
-                    TextEditor(text: value(field.key))
-                        .scrollContentBackground(.hidden)
-                        .scrollDisabled(true)
-                    .font(.body)
-                    .frame(minHeight: 44)
-                    .padding(5)
-                    .background(Color(NSColor.textBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
-                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.gray.opacity(0.25), lineWidth: 1))
+                    // Mit Formel-Vorschau wie bei Vorgehen/Beobachtung (LaTeX: $…$, \ce{…})
+                    LaTeXEditorView(title: nil, text: value(field.key), minHeight: 44)
                 }
             }
         }
@@ -415,6 +419,8 @@ struct AnalysisEntryCard: View {
                 // Leerer Platzhalter: ohne ihn zeigt macOS die Feldbezeichnung grau im Feld
                 TextField(text: value(field.key), prompt: Text(verbatim: "")) { Text(verbatim: field.label) }
                     .textFieldStyle(.roundedBorder)
+                    .focused($focusedKey, equals: field.key)
+                    .latexPreview(value(field.key).wrappedValue, isEditing: focusedKey == field.key) { focusedKey = field.key }
                 // Vorschläge oder Einheit in gleich breitem Platz, damit die Eingabefelder bündig sind
                 fieldAccessory(field).frame(width: (field.unit?.count ?? 0) > 4 ? 72 : 44, alignment: .leading)
             }
@@ -451,8 +457,8 @@ struct AnalysisEntryCard: View {
 
     private var files: some View {
         VStack(alignment: .leading, spacing: 6) {
-            ForEach($entry.files) { $file in
-                AnalysisFileRow(file: $file) { entry.files.removeAll { $0.id == file.id } }
+            ForEach(entry.files) { file in
+                AnalysisFileRow(file: $entry.files.element(file)) { entry.files.removeAll { $0.id == file.id } }
             }
             Button(action: chooseFiles) {
                 Label(entry.method == .nmr ? "NMR-Daten verknüpfen" : "Datei verknüpfen", systemImage: "paperclip")

@@ -201,12 +201,16 @@ struct HTMLGenerator {
         if !stage.chemicals.isEmpty {
             h += "<div class='block\(stage.chemicals.count <= keepTogetherRows ? " keep" : "")'><div class='label'>\(String(localized: "Reagenzien"))</div><table class='chem'>"
             h += "<colgroup><col style='width:27%'><col style='width:13%'><col style='width:7%'><col style='width:10%'><col style='width:9%'><col style='width:11%'><col style='width:11%'><col style='width:12%'></colgroup>"
-            h += "<thead><tr>\(th(String(localized: "Verbindung"), left: true))\(th("CAS", left: true))\(th("eq"))\(th("M", "g/mol"))\(th("d", "g/cm³"))\(th("n", "mol"))\(th("V", "mL"))\(th("m", "g"))</tr></thead><tbody>"
+            // n, V und m in der Einheit, in der die Zahlen dieser Tabelle gut lesbar sind (mmol, µL, mg …)
+            let nUnit = readableUnit(stage.chemicals.map(\.amount), kind: .amount, preferred: "unit.reagents.amount")
+            let vUnit = readableUnit(stage.chemicals.map(\.volume), kind: .volume, preferred: "unit.reagents.volume")
+            let mUnit = readableUnit(stage.chemicals.map(\.mass), kind: .mass, preferred: "unit.reagents.mass")
+            h += "<thead><tr>\(th(String(localized: "Verbindung"), left: true))\(th("CAS", left: true))\(th("eq"))\(th("M", "g/mol"))\(th("d", "g/cm³"))\(th("n", label(nUnit)))\(th("V", label(vUnit)))\(th("m", label(mUnit)))</tr></thead><tbody>"
             for c in stage.chemicals {
                 // Reinheit hinter dem Namen, wie im Laborblatt ("Carbazol (95 %)")
                 let purityValue = c.purity.replacingOccurrences(of: "%", with: "").trimmingCharacters(in: .whitespaces)
                 let purity = c.purityFraction < 1 ? " (\(e(purityValue)) %)" : ""
-                h += "<tr><td class='name'>\(nameHTML(c.name))\(purity)</td><td class='cas'>\(e(c.cas))</td>\(num(c.equivalents))\(num(c.molarMass))\(num(c.density))\(num(c.amount))\(num(c.volume))\(num(c.mass))</tr>"
+                h += "<tr><td class='name'>\(nameHTML(c.name))\(purity)</td><td class='cas'>\(e(c.cas))</td>\(num(c.equivalents))\(num(c.molarMass))\(num(c.density))\(num(c.amount, nUnit, .amount))\(num(c.volume, vUnit, .volume))\(num(c.mass, mUnit, .mass))</tr>"
             }
             h += "</tbody></table></div>"
         }
@@ -215,15 +219,22 @@ struct HTMLGenerator {
         if !stage.yieldProducts.isEmpty {
             h += "<div class='block\(stage.yieldProducts.count <= keepTogetherRows ? " keep" : "")'><div class='label'>\(String(localized: "Ausbeute"))</div><table class='yield'>"
             h += "<colgroup><col style='width:30%'><col style='width:14%'><col style='width:12%'><col style='width:12%'><col style='width:14%'><col style='width:18%'></colgroup>"
-            h += "<thead><tr>\(th(String(localized: "Produkt"), left: true))\(th("CAS", left: true))\(th("M", "g/mol"))\(th("m", "g"))\(th(String(localized: "m theor."), "g"))\(th(String(localized: "Ausbeute")))</tr></thead><tbody>"
+            // Theoretische Masse aus der Stoffmenge des Bezugsreagenz; m und m theor. teilen sich eine Einheit
+            let theoretical: [UUID: Double] = Dictionary(uniqueKeysWithValues: stage.yieldProducts.compactMap { y in
+                let refN = y.referenceChemicalID.flatMap { id in stage.chemicals.first { $0.id == id } }.flatMap { parseDecimal($0.amount) }
+                guard let refN, let M = parseDecimal(y.molarMass) else { return nil }
+                return (y.id, refN * M)
+            })
+            let yUnit = readableUnit(stage.yieldProducts.map(\.mass) + theoretical.values.map { String($0) }, kind: .mass,
+                                     preferred: "unit.yield.mass")
+            h += "<thead><tr>\(th(String(localized: "Produkt"), left: true))\(th("CAS", left: true))\(th("M", "g/mol"))\(th("m", label(yUnit)))\(th(String(localized: "m theor."), label(yUnit)))\(th(String(localized: "Ausbeute")))</tr></thead><tbody>"
             for y in stage.yieldProducts {
                 let ref = y.referenceChemicalID.flatMap { id in stage.chemicals.first { $0.id == id } }
                 let refN = ref.flatMap { parseDecimal($0.amount) }
-                var mTheor = ""
-                if let refN, let M = parseDecimal(y.molarMass) { mTheor = format3(refN * M) }
+                let mTheor = theoretical[y.id].map { QuantityConversion.format($0 / yUnit.factor, kind: .mass) } ?? ""
                 var yPct = ""
                 if let refN, refN > 0, let myN = parseDecimal(y.amount), myN > 0 { yPct = String(format: "%.1f %%", (myN / refN) * 100) }
-                h += "<tr><td class='name'>\(nameHTML(y.name))</td><td class='cas'>\(e(y.cas))</td>\(num(y.molarMass))\(num(y.mass))\(num(mTheor))<td class='num strong'>\(e(yPct))</td></tr>"
+                h += "<tr><td class='name'>\(nameHTML(y.name))</td><td class='cas'>\(e(y.cas))</td>\(num(y.molarMass))\(num(y.mass, yUnit, .mass))\(num(mTheor))<td class='num strong'>\(e(yPct))</td></tr>"
             }
             h += "</tbody></table></div>"
         }
@@ -239,7 +250,8 @@ struct HTMLGenerator {
             let summary = entry.summary
             let rest = summary.hasPrefix(entry.heading) ? String(summary.dropFirst(entry.heading.count)) : " " + summary
             let sample = entry.sample.trimmingCharacters(in: .whitespaces)
-            h += "<p class='analysis'><b>\(e(entry.heading))</b>\(sample.isEmpty ? "" : " – " + e(sample))\(e(rest))"
+            // Probe und Daten wie Freitext: Formeln in $…$ und \ce{…} setzt MathJax
+            h += "<p class='analysis'><b>\(e(entry.heading))</b>\(sample.isEmpty ? "" : " – " + rich(sample))\(rich(rest))"
             if !entry.files.isEmpty {
                 let names = entry.files.map { e(($0.filePath as NSString).lastPathComponent) }.joined(separator: ", ")
                 h += "<br><span class='files'>\(String(localized: "Dateien")): \(names)</span>"
@@ -261,6 +273,43 @@ struct HTMLGenerator {
     }
 
     private static func num(_ s: String) -> String { "<td class='num'>\(htmlEscaped(s))</td>" }
+
+    /// Menge (gespeichert in mol, ml bzw. g) in der Einheit der Spalte; nicht Lesbares bleibt, wie es ist.
+    private static func num(_ s: String, _ unit: DisplayUnit, _ kind: QuantityKind) -> String {
+        num(QuantityConversion.display(s, in: unit, kind: kind))
+    }
+
+    /// Einheit im Spaltenkopf: Volumen mit großem L wie im übrigen PDF (mL, µL).
+    private static func label(_ unit: DisplayUnit) -> String {
+        QuantityKind.volume.units.contains(unit) ? String(unit.symbol.dropLast()) + "L" : unit.symbol
+    }
+
+    /// Einheit, in der die Werte einer Spalte am besten lesbar sind: möglichst keine Zahlen unter 0.1 (viele Nullen
+    /// hinter dem Komma) und keine über 1000. Bei Gleichstand die in der App für die Spalte gewählte Einheit, sonst
+    /// die größere (2 mL statt 2000 µL).
+    static func readableUnit(_ values: [String], kind: QuantityKind, preferred defaultsKey: String) -> DisplayUnit {
+        let numbers = values.compactMap { parseDecimal($0) ?? Double($0) }.map(abs).filter { $0 > 0 && $0.isFinite }
+        let preferred = kind.unit(UserDefaults.standard.string(forKey: defaultsKey) ?? "")
+        guard !numbers.isEmpty else { return preferred }
+        func penalty(_ unit: DisplayUnit) -> Int {
+            numbers.reduce(0) { total, base in
+                let v = base / unit.factor
+                switch v {
+                case ..<0.01: return total + 3
+                case ..<0.1: return total + 1
+                case 10_000...: return total + 4
+                case 1_000...: return total + 2
+                default: return total
+                }
+            }
+        }
+        return kind.units.min { a, b in
+            let pa = penalty(a), pb = penalty(b)
+            if pa != pb { return pa < pb }
+            if (a == preferred) != (b == preferred) { return a == preferred }
+            return a.factor > b.factor
+        } ?? preferred
+    }
 
     /// Freitext: HTML maskiert, Zeilenumbrüche, Formeln in `$…$` und `\ce{…}` über MathJax (wie in der Vorschau).
     static func rich(_ text: String) -> String { LaTeXEditorView.previewHTML(text) }

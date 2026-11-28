@@ -27,7 +27,7 @@ Die aktuelle Version gibt es unter **[Releases](../../releases/latest)** – was
 
 | System | Version | Datei |
 |---|---|---|
-| macOS 15 (Sequoia) oder neuer, Apple-Chip und Intel | 1.2.2 | [`ChemJournal-1.2.2-macOS.dmg`](https://github.com/niklasneubert/ChemJournal/releases/download/v1.2.2/ChemJournal-1.2.2-macOS.dmg) |
+| macOS 15 (Sequoia) oder neuer, Apple-Chip und Intel | 1.2.3 | [`ChemJournal-1.2.3-macOS.dmg`](https://github.com/niklasneubert/ChemJournal/releases/download/v1.2.3/ChemJournal-1.2.3-macOS.dmg) |
 | Linux x86_64 (die meisten PCs) | 1.2.2 | [`ChemJournal-1.2.2-x86_64.AppImage`](https://github.com/niklasneubert/ChemJournal/releases/download/v1.2.2/ChemJournal-1.2.2-x86_64.AppImage) |
 | Linux ARM64 | 1.2.2 | [`ChemJournal-1.2.2-arm64.AppImage`](https://github.com/niklasneubert/ChemJournal/releases/download/v1.2.2/ChemJournal-1.2.2-arm64.AppImage) |
 | Linux als Archiv | 1.2.2 | [`ChemJournal-1.2.2-x64.tar.gz`](https://github.com/niklasneubert/ChemJournal/releases/download/v1.2.2/ChemJournal-1.2.2-x64.tar.gz) / [`ChemJournal-1.2.2-arm64.tar.gz`](https://github.com/niklasneubert/ChemJournal/releases/download/v1.2.2/ChemJournal-1.2.2-arm64.tar.gz) |

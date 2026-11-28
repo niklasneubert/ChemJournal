@@ -10,9 +10,11 @@ import WebKit
 /// - Text ohne Formeln bleibt einfach als Text stehen.
 /// - Mit `boldCompoundNumbers` erscheinen Verbindungsnummern wie (1) oder (2a) in der Vorschau fett und ohne Klammern.
 struct LaTeXEditorView: View {
-    var title: LocalizedStringKey
+    var title: LocalizedStringKey?
     @Binding var text: String
     var boldCompoundNumbers = false
+    /// Mindesthöhe des Feldes (Stufen-Texte 80, Felder in Aufreinigung & Analytik kleiner).
+    var minHeight: CGFloat = 80
 
     @FocusState private var isFocused: Bool
     /// Text, den die Vorschau gerade fertig gesetzt anzeigt.
@@ -26,14 +28,14 @@ struct LaTeXEditorView: View {
 
     var body: some View {
         VStack(alignment: .leading) {
-            Text(title).font(.headline)
+            if let title { Text(title).font(.headline) }
             ZStack(alignment: .topLeading) {
                 TextEditor(text: $text)
                     .scrollDisabled(true)
                     .font(.body)
                     .focused($isFocused)
-                    .frame(minHeight: 80)
-                    .frame(height: showPreview ? max(previewHeight, 80) : nil)
+                    .frame(minHeight: minHeight)
+                    .frame(height: showPreview ? max(previewHeight, minHeight) : nil)
                     .padding(8)
                     .opacity(showPreview ? 0 : 1)
 
@@ -43,7 +45,7 @@ struct LaTeXEditorView: View {
                         withAnimation(.easeOut(duration: 0.15)) { renderedText = rendered }
                     }
                     // Versteckt: 1 pt hoch, damit sie das Feld beim Tippen nicht vergrößert, aber weiter setzt
-                    .frame(height: showPreview ? max(previewHeight, 80) + 16 : 1)
+                    .frame(height: showPreview ? max(previewHeight, minHeight) + 16 : 1)
                     .opacity(showPreview ? 1 : 0)
                     .overlay {
                         // Klick auf die Vorschau → Quelltext bearbeiten
@@ -106,9 +108,93 @@ struct LaTeXEditorView: View {
 
 /// MathJax-Vorschau. Die Seite wird nur einmal geladen; neue Inhalte werden per JavaScript abseits des
 /// Sichtbereichs gesetzt und erst dann eingetauscht. Meldet danach die Höhe des Inhalts.
+/// Formel-Vorschau über einem einzeiligen Textfeld: Enthält der Text `$…$` oder `\ce{…}`, erscheint die Formel gesetzt,
+/// solange das Feld nicht bearbeitet wird. Klick darauf → zurück in den Quelltext. Gespeichert wird immer der
+/// Quelltext (das Feld schreibt bei jedem Tastendruck), die Vorschau ist nur Anzeige.
+struct LaTeXLinePreview: ViewModifier {
+    let text: String
+    let isEditing: Bool
+    var style: MathJaxStyle = .line()
+    /// Feld mit Rahmen: Vorschau deckt nur das Innere ab. Randloses Feld: Feldtext wird ausgeblendet.
+    var boxed = true
+    let onTap: () -> Void
+    @State private var rendered: String?
+
+    func body(content: Content) -> some View {
+        let hasFormulas = LaTeXEditorView.containsFormulas(text)
+        let show = hasFormulas && !isEditing && rendered == text
+        content
+            .opacity(!boxed && show ? 0 : 1)
+            .overlay {
+                if hasFormulas {
+                    MathJaxView(text: text, style: style, shouldRender: !isEditing) { r, _ in
+                        withAnimation(.easeOut(duration: 0.12)) { rendered = r }
+                    }
+                    .background(boxed ? Color(NSColor.textBackgroundColor) : Color.clear)
+                    .padding(boxed ? 3 : 0)
+                    .opacity(show ? 1 : 0)
+                    .overlay {
+                        if show {
+                            Color.clear.contentShape(Rectangle()).onTapGesture(perform: onTap).pointerStyle(.horizontalText)
+                        }
+                    }
+                    .allowsHitTesting(show)
+                    .accessibilityHidden(true)
+                }
+            }
+    }
+}
+
+extension View {
+    func latexPreview(_ text: String, isEditing: Bool, style: MathJaxStyle = .line(), boxed: Bool = true,
+                      onTap: @escaping () -> Void) -> some View {
+        modifier(LaTeXLinePreview(text: text, isEditing: isEditing, style: style, boxed: boxed, onTap: onTap))
+    }
+}
+
+/// Nur-Lese-Text mit gesetzten Formeln (z. B. Zusammenfassung einer eingeklappten Karte). Ohne Formeln: `fallback`.
+struct LaTeXText<Fallback: View>: View {
+    let text: String
+    var style: MathJaxStyle = .summary()
+    @ViewBuilder var fallback: () -> Fallback
+    @State private var height: CGFloat = 0
+
+    var body: some View {
+        if LaTeXEditorView.containsFormulas(text) {
+            MathJaxView(text: text, style: style, shouldRender: true) { _, h in height = h }
+                .frame(height: max(height, 16))
+                .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            fallback()
+        }
+    }
+}
+
+/// Darstellung der MathJax-Vorschau: Block (mehrzeilig, wie bisher) oder einzeilig für Textfelder.
+struct MathJaxStyle: Equatable {
+    var fontSize: CGFloat = 13
+    var bold = false
+    var singleLine = false
+    var secondary = false
+    var padding = "8px 13px"
+
+    static let block = MathJaxStyle()
+    static func line(_ fontSize: CGFloat = 13, bold: Bool = false, secondary: Bool = false, padding: String = "0 4px") -> MathJaxStyle {
+        MathJaxStyle(fontSize: fontSize, bold: bold, singleLine: true, secondary: secondary, padding: padding)
+    }
+    static func summary(_ fontSize: CGFloat = 12) -> MathJaxStyle {
+        MathJaxStyle(fontSize: fontSize, secondary: true, padding: "0")
+    }
+
+    var json: String {
+        "{\"fontSize\":\(fontSize),\"bold\":\(bold),\"singleLine\":\(singleLine),\"secondary\":\(secondary),\"padding\":\"\(padding)\"}"
+    }
+}
+
 struct MathJaxView: NSViewRepresentable {
     var text: String
     var boldCompoundNumbers = false
+    var style: MathJaxStyle = .block
     /// Nur setzen, wenn das Feld nicht bearbeitet wird (spart Arbeit beim Tippen).
     var shouldRender: Bool
     var onRendered: (_ text: String, _ height: CGFloat) -> Void
@@ -130,6 +216,7 @@ struct MathJaxView: NSViewRepresentable {
     func updateNSView(_ nsView: WKWebView, context: Context) {
         context.coordinator.onRendered = onRendered
         context.coordinator.boldCompoundNumbers = boldCompoundNumbers
+        context.coordinator.setStyle(style)
         guard shouldRender else { return }
         context.coordinator.request(text)
     }
@@ -146,6 +233,21 @@ struct MathJaxView: NSViewRepresentable {
         private var requested: String?
         private var inFlight: String?
         private var lastRendered: String?
+        private var style = MathJaxStyle.block
+        private var appliedStyle: MathJaxStyle?
+
+        func setStyle(_ s: MathJaxStyle) {
+            guard s != style else { return }
+            style = s
+            lastRendered = nil   // neu setzen in der neuen Darstellung
+            applyStyleIfNeeded()
+        }
+
+        private func applyStyleIfNeeded() {
+            guard isLoaded, appliedStyle != style, let webView else { return }
+            appliedStyle = style
+            webView.evaluateJavaScript("setStyle(\(style.json))")
+        }
 
         func request(_ text: String) {
             guard text != lastRendered || inFlight != nil else { return }
@@ -154,6 +256,7 @@ struct MathJaxView: NSViewRepresentable {
         }
 
         private func sendIfPossible() {
+            applyStyleIfNeeded()
             guard isLoaded, inFlight == nil, let text = requested, let webView else { return }
             requested = nil
             if text == lastRendered { return }
@@ -236,6 +339,14 @@ struct MathJaxView: NSViewRepresentable {
         report();
       });
     }
+    function setStyle(s) {
+      const b = document.body.style;
+      b.fontSize = s.fontSize + 'px';
+      b.fontWeight = s.bold ? '700' : '400';
+      b.color = s.secondary ? 'color-mix(in srgb, CanvasText 55%, transparent)' : '';
+      document.body.classList.toggle('line', s.singleLine);
+      for (const id of ['content', 'stage']) document.getElementById(id).style.padding = s.padding;
+    }
     new ResizeObserver(() => report()).observe(document.documentElement);
     </script>
     <style>
@@ -244,6 +355,10 @@ struct MathJaxView: NSViewRepresentable {
       body { font: 13px -apple-system, BlinkMacSystemFont, sans-serif; line-height: 1.35; }
       #content { padding: 8px 13px; overflow-wrap: anywhere; }
       #stage { position: absolute; left: -10000px; top: 0; visibility: hidden; padding: 8px 13px; box-sizing: border-box; }
+      /* Einzeilig (Textfelder): senkrecht mittig, kein Umbruch, zu lange Zeilen mit … */
+      body.line { height: 100vh; display: flex; align-items: center; }
+      body.line #content { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 100%; box-sizing: border-box; }
+      body.line #stage { white-space: nowrap; }
     </style></head>
     <body><div id="content"></div><div id="stage"></div></body></html>
     """

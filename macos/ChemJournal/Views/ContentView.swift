@@ -94,13 +94,13 @@ struct ContentView: View {
                             NavigationLink(value: SidebarItem.experiment(experiment.id)) {
                                 VStack(alignment: .leading) {
                                     HStack(spacing: 4) {
-                                        Text(experiment.title.isEmpty ? String(localized: "Unbenannter Ansatz") : experiment.title).font(.headline)
+                                        Text(experiment.title.isEmpty ? String(localized: "Unbenannter Ansatz") : plainLaTeX(experiment.title)).font(.headline)
                                         if experiment.isMarked {
                                             Image(systemName: "star.fill").font(.caption).foregroundStyle(.yellow)
                                                 .accessibilityLabel("Markiert")
                                         }
                                     }
-                                    Text(experiment.summary.isEmpty ? String(localized: "Keine Beschreibung") : experiment.summary).font(.subheadline).foregroundColor(.secondary).lineLimit(1)
+                                    Text(experiment.summary.isEmpty ? String(localized: "Keine Beschreibung") : plainLaTeX(experiment.summary)).font(.subheadline).foregroundColor(.secondary).lineLimit(1)
                                     Text(experiment.createdAt.appFormatted(date: .long, time: .omitted)).font(.caption2).foregroundColor(.secondary)
                                     if !experiment.tags.isEmpty {
                                         HStack(spacing: 4) {
@@ -190,16 +190,20 @@ struct ContentView: View {
                     .help("Neues Projekt, neuer Ansatz oder Ansatz importieren")
                     filterMenu(tags: tags)
                     CalculatorToolbarButton()
+                    WebAppsToolbarMenu()
                 }
             }
         } detail: {
             ZStack {
                 switch selection {
                 case .project(let pid):
-                    if let pIndex = projects.firstIndex(where: { $0.id == pid }) { ProjectDetailView(project: $store.projects[pIndex]) { addExperiment() } }
+                    if let project = projects.first(where: { $0.id == pid }) { ProjectDetailView(project: $store.projects.element(project)) { addExperiment() } }
                 case .experiment(let eid):
-                    if let pIndex = projects.firstIndex(where: { $0.experiments.contains(where: { $0.id == eid }) }),
-                       let eIndex = projects[pIndex].experiments.firstIndex(where: { $0.id == eid }) { DetailView(experiment: $store.projects[pIndex].experiments[eIndex]) }
+                    if let project = projects.first(where: { $0.experiments.contains(where: { $0.id == eid }) }),
+                       let experiment = project.experiments.first(where: { $0.id == eid }) {
+                        DetailView(experiment: $store.projects.element(project).experiments.element(experiment))
+                            .id(experiment.id)
+                    }
                 case nil: Text("Wähle ein Projekt oder einen Ansatz aus, oder erstelle ein neues.").font(.title2).foregroundColor(.secondary)
                 }
                 if isExporting {

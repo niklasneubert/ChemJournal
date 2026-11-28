@@ -11,6 +11,8 @@ nonisolated struct ChemicalData: Identifiable, Hashable, Codable, Sendable {
     /// Reinheit in Prozent ("95"); leer = 100 %. `amount` ist die Stoffmenge des reinen Stoffes, `mass` und `volume`
     /// sind die abzumessende Menge des Reagenzes (m = n · M / Reinheit).
     var purity: String = ""
+    var storageLocation = ""
+    var isAdded = false
 
     /// Reinheit als Anteil (0 < p ≤ 1); leer oder ungültig = 1.
     var purityFraction: Double {
@@ -31,7 +33,7 @@ nonisolated struct ChemicalData: Identifiable, Hashable, Codable, Sendable {
         return m * purityFraction / M
     }
 
-    private enum CodingKeys: String, CodingKey { case id, name, equivalents, cas, molarMass, density, amount, volume, mass, purity }
+    private enum CodingKeys: String, CodingKey { case id, name, equivalents, cas, molarMass, density, amount, volume, mass, purity, storageLocation, isAdded }
 }
 
 nonisolated extension ChemicalData {
@@ -43,6 +45,8 @@ nonisolated extension ChemicalData {
         name = try text(.name); equivalents = try text(.equivalents); cas = try text(.cas); molarMass = try text(.molarMass)
         density = try text(.density); amount = try text(.amount); volume = try text(.volume); mass = try text(.mass)
         purity = try text(.purity)
+        storageLocation = try text(.storageLocation)
+        isAdded = try c.decodeIfPresent(Bool.self, forKey: .isAdded) ?? false
     }
 }
 
@@ -57,12 +61,29 @@ nonisolated struct Stage: Identifiable, Hashable, Codable, Sendable {
     /// Aufreinigung & Analytik: Messungen (NMR, IR, MS …) und Aufreinigungsschritte (Säule, Umkristallisation …).
     var analyses: [AnalysisEntry] = []
 
+    var showsStorageColumn = false
+    private var reagentReferenceID: UUID?
+
+    var referenceReagent: ChemicalData? {
+        if let reagentReferenceID, let row = chemicals.first(where: { $0.id == reagentReferenceID }) { return row }
+        return chemicals.first
+    }
+
+    /// Die bisherige Bezugschemikalie bleibt beim Umsortieren erhalten.
+    mutating func moveReagent(_ id: UUID, to targetID: UUID) {
+        guard id != targetID, let from = chemicals.firstIndex(where: { $0.id == id }),
+              let to = chemicals.firstIndex(where: { $0.id == targetID }) else { return }
+        reagentReferenceID = referenceReagent?.id
+        let row = chemicals.remove(at: from)
+        chemicals.insert(row, at: to)
+    }
+
     /// Alle verknüpften Dateien der Einträge.
     var analysisFiles: [AnalysisFile] { analyses.flatMap(\.files) }
 
     private enum CodingKeys: String, CodingKey {
         case id, title, sourceURL, summary, procedure, observation, chemicals, yieldProducts, reactionImageData, isExpanded, createdAt
-        case analyses, analysisFiles
+        case analyses, analysisFiles, showsStorageColumn, reagentReferenceID
     }
 
     init(id: UUID = UUID(), title: String, sourceURL: String = "", summary: String = "", procedure: String = "", observation: String = "",
@@ -82,6 +103,8 @@ nonisolated struct Stage: Identifiable, Hashable, Codable, Sendable {
         summary = try c.decode(String.self, forKey: .summary)
         procedure = try c.decode(String.self, forKey: .procedure)
         observation = try c.decode(String.self, forKey: .observation)
+        showsStorageColumn = try c.decodeIfPresent(Bool.self, forKey: .showsStorageColumn) ?? false
+        reagentReferenceID = try c.decodeIfPresent(UUID.self, forKey: .reagentReferenceID)
         chemicals = try c.decode([ChemicalData].self, forKey: .chemicals)
         yieldProducts = try c.decode([YieldData].self, forKey: .yieldProducts)
         reactionImageData = try c.decodeIfPresent(Data.self, forKey: .reactionImageData)
@@ -100,6 +123,8 @@ nonisolated struct Stage: Identifiable, Hashable, Codable, Sendable {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(id, forKey: .id); try c.encode(title, forKey: .title); try c.encode(sourceURL, forKey: .sourceURL)
         try c.encode(summary, forKey: .summary); try c.encode(procedure, forKey: .procedure); try c.encode(observation, forKey: .observation)
+        try c.encode(showsStorageColumn, forKey: .showsStorageColumn)
+        try c.encodeIfPresent(reagentReferenceID, forKey: .reagentReferenceID)
         try c.encode(chemicals, forKey: .chemicals); try c.encode(yieldProducts, forKey: .yieldProducts)
         try c.encodeIfPresent(reactionImageData, forKey: .reactionImageData)
         try c.encode(isExpanded, forKey: .isExpanded); try c.encode(createdAt, forKey: .createdAt)

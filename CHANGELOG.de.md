@@ -2,6 +2,12 @@
 
 🇬🇧 [English version](CHANGELOG.md)
 
+## 1.2.3 – 24. November 2026 (macOS)
+
+- Die optionale Spalte „Lager“ steht neben dem Namen. Zugegebene Chemikalien lassen sich abhaken und ganze Zeilen verschieben. Bezugschemikalie und berechnete Äquivalente bleiben beim Umsortieren erhalten.
+- Ein Absturz beim Ansatzwechsel oder beim Bearbeiten einer inzwischen verschobenen oder entfernten Tabellenzeile wurde behoben.
+- Seit der letzten öffentlichen Version sind auch integrierte Web-Werkzeuge und KI-Chat, eine Stern–Volmer-Auswertung mit Diagramm und eine verbesserte Einheitendarstellung im PDF-Export hinzugekommen.
+
 ## 1.2.2 – 5. November 2026 (macOS und Linux)
 
 - **Gekoppelte Methoden GC-MS und LC-MS** in „Aufreinigung & Analytik“ (Gruppe Analytik), jeweils mit eigenem Formular:

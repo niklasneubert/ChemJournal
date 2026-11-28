@@ -4,17 +4,22 @@ import SwiftUI
 struct DetailView: View {
     @Binding var experiment: Experiment
     @State private var showHistory = false
+    @FocusState private var focusedHeader: Int?
 
     private var hasYields: Bool { experiment.stages.contains { !$0.yieldProducts.isEmpty } }
-    private var contentNeededWidth: CGFloat { hasYields ? 960 : 780 }
+    private var contentNeededWidth: CGFloat { max(hasYields ? 960 : 0, experiment.stages.contains(where: \.showsStorageColumn) ? 1040 : 925) }
 
     var body: some View {
         GeometryReader { scrollGeo in
             ScrollView([.vertical, .horizontal]) {
                 VStack(alignment: .leading, spacing: 20) {
                     TextField("Titel des Ansatzes", text: $experiment.title).font(.system(size: 32, weight: .bold)).textFieldStyle(.plain)
+                        .focused($focusedHeader, equals: 0)
+                        .latexPreview(experiment.title, isEditing: focusedHeader == 0, style: .line(32, bold: true, padding: "0"), boxed: false) { focusedHeader = 0 }
                         .onChange(of: experiment.title) { _, _ in experiment.updatedAt = Date() }
                     TextField("Kurze Zusammenfassung", text: $experiment.summary).font(.title3).foregroundColor(.secondary).textFieldStyle(.plain)
+                        .focused($focusedHeader, equals: 1)
+                        .latexPreview(experiment.summary, isEditing: focusedHeader == 1, style: .line(15, secondary: true, padding: "0"), boxed: false) { focusedHeader = 1 }
                         .onChange(of: experiment.summary) { _, _ in experiment.updatedAt = Date() }
                     HStack(spacing: 16) {
                         Label(experiment.createdAt.appFormatted(date: .long, time: .omitted), systemImage: "calendar")
@@ -26,8 +31,8 @@ struct DetailView: View {
                     .font(.caption).foregroundColor(.secondary)
                     ExperimentTagBar(experiment: $experiment)
                     Divider().padding(.vertical, 6)
-                    ForEach($experiment.stages) { $stage in
-                        StageView(stage: $stage,
+                    ForEach(experiment.stages) { stage in
+                        StageView(stage: $experiment.stages.element(stage),
                             onDelete: { experiment.stages.removeAll { $0.id == stage.id } },
                             duplicateAction: {
                                 var copy = stage; copy.id = UUID(); copy.title = stage.title + String(localized: " (Kopie)"); copy.createdAt = Date()

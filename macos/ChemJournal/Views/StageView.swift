@@ -2,6 +2,7 @@ import SwiftUI
 import AppKit
 
 struct StageView: View {
+    @FocusState private var titleFocused: Bool
     @Binding var stage: Stage
     var onDelete: () -> Void
     var duplicateAction: () -> Void
@@ -41,7 +42,9 @@ struct StageView: View {
                 }
                 LaTeXEditorView(title: "Zusammenfassung", text: $stage.summary).contextMenu { stageContextMenu(for: $stage.summary) }
                 ReactionImageView(imageData: $stage.reactionImageData)
-                ChemicalTableView(chemicals: $stage.chemicals, showSmartExtract: $showSmartExtract)
+                ChemicalTableView(chemicals: $stage.chemicals, showSmartExtract: $showSmartExtract,
+                                  showsStorage: $stage.showsStorageColumn, reference: stage.referenceReagent,
+                                  onMove: { stage.moveReagent($0, to: $1) })
                 LaTeXEditorView(title: "Vorgehen", text: $stage.procedure, boldCompoundNumbers: true).contextMenu { stageContextMenu(for: $stage.procedure) }
                 LaTeXEditorView(title: "Beobachtung", text: $stage.observation, boldCompoundNumbers: true).contextMenu { stageContextMenu(for: $stage.observation) }
                 YieldTableView(yields: $stage.yieldProducts, allChemicals: $stage.chemicals)
@@ -50,6 +53,8 @@ struct StageView: View {
         } label: {
             HStack {
                 TextField("Stufenname", text: $stage.title).font(.title2).fontWeight(.semibold)
+                    .focused($titleFocused)
+                    .latexPreview(stage.title, isEditing: titleFocused, style: .line(17, bold: true)) { titleFocused = true }
                 Spacer()
                 // Jede Stufe zeigt ihr eigenes Datum (eine spätere Stufe also den Tag, an dem sie angelegt wurde)
                 Label(stage.createdAt.appFormatted(date: .long, time: .omitted), systemImage: "calendar")

@@ -81,6 +81,66 @@
         }
       }
     },
+    "%@ hat ohne Antwort aufgehört (Code %d).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ stopped without an answer (code %d)."
+          }
+        }
+      }
+    },
+    "%@ ist nicht angemeldet. Melde dich einmal an – danach funktioniert der Chat mit deinem Konto.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is not signed in. Sign in once – after that the chat works with your account."
+          }
+        }
+      }
+    },
+    "%@ ließ sich nicht starten: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ could not be started: %2$@"
+          }
+        }
+      }
+    },
+    "%@ nicht gefunden – öffnet die Webseite": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ not found – opens the website"
+          }
+        }
+      }
+    },
+    "%@ wurde auf diesem Mac nicht gefunden.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ was not found on this Mac."
+          }
+        }
+      }
+    },
+    "%@ wurde auf diesem Mac nicht gefunden. Installiere die passende App oder öffne die Webseite.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ was not found on this Mac. Install the matching app or open the website."
+          }
+        }
+      }
+    },
     "%@lokal gespeichert (%@, %@)": {
       "localizations": {
         "en": {
@@ -181,12 +241,32 @@
         }
       }
     },
+    "Adresse": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Address"
+          }
+        }
+      }
+    },
     "Alle %lld Ansätze in diesem Projekt werden gelöscht. Sie bleiben im Versionsverlauf und lassen sich unter Einstellungen › Gelöschte Ansätze wiederherstellen.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "All %lld experiments in this project will be deleted. They stay in the version history and can be restored under Settings › Deleted Experiments."
+          }
+        }
+      }
+    },
+    "Alle Anmeldungen, Cookies und gespeicherten Daten der Web-Apps löschen?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete all sign-ins, cookies and stored data of the web apps?"
           }
         }
       }
@@ -247,6 +327,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Export as .chemjournal"
+          }
+        }
+      }
+    },
+    "Als Chat in ChemJournal öffnen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open as chat in ChemJournal"
           }
         }
       }
@@ -341,6 +431,46 @@
         }
       }
     },
+    "Angemeldet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signed in"
+          }
+        }
+      }
+    },
+    "Anmelden …": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign In …"
+          }
+        }
+      }
+    },
+    "Anmeldung": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign-in"
+          }
+        }
+      }
+    },
+    "Anmeldungen und Daten der Web-Apps löschen …": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete sign-ins and data of the web apps …"
+          }
+        }
+      }
+    },
     "Ansatz auswählen": {
       "localizations": {
         "en": {
@@ -421,6 +551,26 @@
         }
       }
     },
+    "Antigravity öffnen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Antigravity"
+          }
+        }
+      }
+    },
+    "Antwort abbrechen (⌘.)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop answer (⌘.)"
+          }
+        }
+      }
+    },
     "Auf optimale Breite einrasten": {
       "localizations": {
         "en": {
@@ -431,12 +581,102 @@
         }
       }
     },
+    "Hinzugegeben": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Added"
+          }
+        }
+      }
+    },
+    "Lager": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Storage"
+          }
+        }
+      }
+    },
+    "Lagerspalte ausblenden": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide storage column"
+          }
+        }
+      }
+    },
+    "Lagerspalte einblenden": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show storage column"
+          }
+        }
+      }
+    },
+    "Ziehen, um die Chemikalie zu verschieben": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag to move the reagent"
+          }
+        }
+      }
+    },
+    "aus der ChatGPT-App": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "from the ChatGPT app"
+          }
+        }
+      }
+    },
+    "aus der Claude-App": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "from the Claude app"
+          }
+        }
+      }
+    },
     "Aus PubChem übernommen: %@": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Taken from PubChem: %@"
+          }
+        }
+      }
+    },
+    "Danach musst du dich bei SciFinder, beim KI-Assistenten usw. neu anmelden. Dein Journal ist davon nicht betroffen.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You will then have to sign in again to SciFinder, the AI assistant etc. Your journal is not affected."
+          }
+        }
+      }
+    },
+    "Deine Fragen gehen an %@ auf diesem Mac – mit deiner Anmeldung, ohne Zugriff auf deine Dateien oder dein Journal. Formeln und \\ce{…} werden wie im Journal gesetzt.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your questions go to %@ on this Mac – with your sign-in, without access to your files or your journal. Formulas and \\ce{…} are typeset as in the journal."
           }
         }
       }
@@ -457,6 +697,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Decimal separator – can be changed in Settings"
+          }
+        }
+      }
+    },
+    "Diese Seite im Standardbrowser öffnen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open this page in the default browser"
+          }
+        }
+      }
+    },
+    "Download fehlgeschlagen: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download failed: %@"
           }
         }
       }
@@ -511,6 +771,16 @@
         }
       }
     },
+    "Frage an %@ …": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask %@ …"
+          }
+        }
+      }
+    },
     "Gedrückt halten und ziehen, um die Reihenfolge zu ändern": {
       "localizations": {
         "en": {
@@ -527,6 +797,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Click and drag to reorder – drag right to nest, left to move out"
+          }
+        }
+      }
+    },
+    "Gelöscht": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deleted"
+          }
+        }
+      }
+    },
+    "Gespeichert in „Downloads“: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved to “Downloads”: %@"
           }
         }
       }
@@ -551,6 +841,46 @@
         }
       }
     },
+    "In Safari öffnen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open in Safari"
+          }
+        }
+      }
+    },
+    "KI-Assistent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI assistant"
+          }
+        }
+      }
+    },
+    "KI-Assistent wählen …": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose AI assistant …"
+          }
+        }
+      }
+    },
+    "KI-Chat über %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI chat via %@"
+          }
+        }
+      }
+    },
     "Klicken, um die Einheit der Spalte zu wechseln": {
       "localizations": {
         "en": {
@@ -571,12 +901,32 @@
         }
       }
     },
+    "Laden stoppen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop loading"
+          }
+        }
+      }
+    },
     "Letztes Zeichen löschen": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Delete last character"
+          }
+        }
+      }
+    },
+    "Lädt herunter: %@ …": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloading: %@ …"
           }
         }
       }
@@ -597,6 +947,66 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mass range m/z"
+          }
+        }
+      }
+    },
+    "Modell": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Model"
+          }
+        }
+      }
+    },
+    "Neu laden": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reload"
+          }
+        }
+      }
+    },
+    "Neues Gespräch": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Conversation"
+          }
+        }
+      }
+    },
+    "Neues Gespräch beginnen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start a new conversation"
+          }
+        }
+      }
+    },
+    "Nicht angemeldet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not signed in"
+          }
+        }
+      }
+    },
+    "NMR-Vorhersage": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NMR prediction"
           }
         }
       }
@@ -671,6 +1081,46 @@
         }
       }
     },
+    "Seite konnte nicht geladen werden: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Page could not be loaded: %@"
+          }
+        }
+      }
+    },
+    "Seite neu laden (⌘R)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reload page (⌘R)"
+          }
+        }
+      }
+    },
+    "Senden (↩) – neue Zeile mit ⌥↩": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send (↩) – new line with ⌥↩"
+          }
+        }
+      }
+    },
+    "Standard": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Default"
+          }
+        }
+      }
+    },
     "Taschenrechner": {
       "localizations": {
         "en": {
@@ -687,6 +1137,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Calculator – drag it away by its edge to keep it as a floating window"
+          }
+        }
+      }
+    },
+    "Unbekannter Fehler": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unknown error"
           }
         }
       }
@@ -711,12 +1171,122 @@
         }
       }
     },
+    "Verbunden über": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connected via"
+          }
+        }
+      }
+    },
+    "von Google": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "by Google"
+          }
+        }
+      }
+    },
+    "Vor": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forward"
+          }
+        }
+      }
+    },
     "Vorzeichen wechseln": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Change sign"
+          }
+        }
+      }
+    },
+    "Web-App in einem neuen Tab öffnen – Tabs lassen sich wie in Safari als eigenes Fenster herausziehen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open a web app in a new tab – drag a tab out to use it as its own window, like in Safari"
+          }
+        }
+      }
+    },
+    "Web-Apps": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Web Apps"
+          }
+        }
+      }
+    },
+    "Web-Apps öffnest du über den Globus in der Symbolleiste: NMR-Vorhersage (nmrdb.org), SciFinder und der hier gewählte KI-Assistent. Jede öffnet sich als Tab im ChemJournal-Fenster; einen Tab ziehst du wie in Safari heraus, um ihn als eigenes Fenster zu nutzen. Anmeldungen bleiben gespeichert. Der KI-Chat schickt deine Fragen an den Agenten, der mit der App des Assistenten auf deinem Mac installiert ist (Claude Code, Codex bzw. Antigravity) – mit deiner Anmeldung, ohne API-Schlüssel und ohne Zugriff auf deine Dateien. Ist er nicht installiert, öffnet sich die Webseite.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open web apps from the globe in the toolbar: NMR prediction (nmrdb.org), SciFinder and the AI assistant chosen here. Each opens as a tab in the ChemJournal window; drag a tab out like in Safari to use it as a separate window. Sign-ins are kept. The AI chat sends your questions to the agent installed with the assistant's app on your Mac (Claude Code, Codex or Antigravity) – with your sign-in, without an API key and without access to your files. If it is not installed, the website opens."
+          }
+        }
+      }
+    },
+    "Webseite von %@ in einem Tab öffnen (z. B. für Bilder oder ältere Gespräche)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open the %@ website in a tab (e.g. for images or older conversations)"
+          }
+        }
+      }
+    },
+    "Webseite öffnen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Website"
+          }
+        }
+      }
+    },
+    "Weitere Web-App in einem neuen Tab öffnen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open another web app in a new tab"
+          }
+        }
+      }
+    },
+    "Weitere Web-App öffnen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open another web app"
+          }
+        }
+      }
+    },
+    "wird geprüft …": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "checking …"
           }
         }
       }
@@ -881,12 +1451,32 @@
         }
       }
     },
+    "Zurück": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back"
+          }
+        }
+      }
+    },
     "Zurücksetzen (C)": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Clear (C)"
+          }
+        }
+      }
+    },
+    "über die Antigravity-App": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "via the Antigravity app"
           }
         }
       }
@@ -4962,6 +5552,186 @@
           "stringUnit": {
             "state": "translated",
             "value": "–"
+          }
+        }
+      }
+    },
+    "Stern-Volmer-Analyse": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stern–Volmer analysis"
+          }
+        }
+      }
+    },
+    "Fluorophor / Photokatalysator": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fluorophore / photocatalyst"
+          }
+        }
+      }
+    },
+    "c(Fluorophor)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "c(fluorophore)"
+          }
+        }
+      }
+    },
+    "Quencher": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quencher"
+          }
+        }
+      }
+    },
+    "Einheit [Q] in den Messpunkten": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unit of [Q] in data points"
+          }
+        }
+      }
+    },
+    "Anregung λex": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excitation λex"
+          }
+        }
+      }
+    },
+    "Emission (λem / Bereich)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Emission (λem / range)"
+          }
+        }
+      }
+    },
+    "Messgröße": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Observable"
+          }
+        }
+      }
+    },
+    "Intensität (integriert)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Intensity (integrated)"
+          }
+        }
+      }
+    },
+    "Intensität bei λmax": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Intensity at λmax"
+          }
+        }
+      }
+    },
+    "Lebensdauer τ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lifetime τ"
+          }
+        }
+      }
+    },
+    "Entgasung": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Degassing"
+          }
+        }
+      }
+    },
+    "Ar gespült": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ar sparged"
+          }
+        }
+      }
+    },
+    "nicht entgast": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "not degassed"
+          }
+        }
+      }
+    },
+    "Lebensdauer τ₀ (für k_q)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lifetime τ₀ (for k_q)"
+          }
+        }
+      }
+    },
+    "Messpunkte: [Q] und I (bzw. τ), eine Zeile je Messung, [Q] = 0 → I₀": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Data points: [Q] and I (or τ), one line per measurement, [Q] = 0 → I₀"
+          }
+        }
+      }
+    },
+    "Quencher %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quencher %@"
+          }
+        }
+      }
+    },
+    ", %lld Punkte bis %@ %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": ", %lld points up to %@ %@"
           }
         }
       }

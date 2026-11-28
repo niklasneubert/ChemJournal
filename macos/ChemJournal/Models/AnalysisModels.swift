@@ -43,11 +43,11 @@ nonisolated struct AnalysisField: Identifiable, Sendable {
 }
 
 nonisolated enum AnalysisMethod: String, CaseIterable, Sendable {
-    case nmr, ir, uvVis, ms, gcms, lcms, epr, xrd, column, tlc, gc, recrystallization, distillation, meltingPoint, opticalRotation, other
+    case nmr, ir, uvVis, sternVolmer, ms, gcms, lcms, epr, xrd, column, tlc, gc, recrystallization, distillation, meltingPoint, opticalRotation, other
 
     var group: AnalysisGroup {
         switch self {
-        case .nmr, .ir, .uvVis, .ms, .gcms, .lcms, .epr, .xrd: .spectroscopy
+        case .nmr, .ir, .uvVis, .sternVolmer, .ms, .gcms, .lcms, .epr, .xrd: .spectroscopy
         case .column, .tlc, .gc, .recrystallization, .distillation: .purification
         case .meltingPoint, .opticalRotation, .other: .other
         }
@@ -58,6 +58,7 @@ nonisolated enum AnalysisMethod: String, CaseIterable, Sendable {
         case .nmr: String(localized: "NMR-Spektroskopie")
         case .ir: String(localized: "IR-Spektroskopie")
         case .uvVis: String(localized: "UV/Vis-Spektroskopie")
+        case .sternVolmer: String(localized: "Stern-Volmer-Analyse")
         case .ms: String(localized: "Massenspektrometrie")
         case .gcms: "GC-MS"
         case .lcms: "LC-MS"
@@ -80,6 +81,7 @@ nonisolated enum AnalysisMethod: String, CaseIterable, Sendable {
         case .nmr: "NMR"
         case .ir: "IR"
         case .uvVis: "UV/Vis"
+        case .sternVolmer: "Stern-Volmer"
         case .ms: "MS"
         case .gcms: "GC-MS"
         case .lcms: "LC-MS"
@@ -94,12 +96,13 @@ nonisolated enum AnalysisMethod: String, CaseIterable, Sendable {
 
     /// Symbol der Methode. Namen mit „method.“ sind eigene Zeichnungen in Assets.xcassets (Säule mit Banden,
     /// DC-Platte, Chromatogramm, Kristalle, Destille, NMR-Multipletts, IR-Banden, UV/Vis-Absorptionsbanden,
-    /// MS-Strichspektrum, EPR-Ableitungssignal, Bragg-Reflexion, [α] im Drehpfeil); die übrigen sind SF Symbols.
+    /// Stern-Volmer-Gerade, MS-Strichspektrum, EPR-Ableitungssignal, Bragg-Reflexion, [α] im Drehpfeil); die übrigen sind SF Symbols.
     var symbol: String {
         switch self {
         case .nmr: "method.nmr"
         case .ir: "method.ir"
         case .uvVis: "method.uvVis"
+        case .sternVolmer: "method.sternVolmer"
         case .ms: "method.ms"
         case .gcms: "method.gcms"
         case .lcms: "method.lcms"
@@ -155,6 +158,30 @@ nonisolated enum AnalysisMethod: String, CaseIterable, Sendable {
                 AnalysisField(key: "lambdaMax", label: "λmax", kind: .number(unit: "nm")),
                 AnalysisField(key: "absorbance", label: String(localized: "Absorbanz A bei λmax"), kind: .number(unit: "")),
                 AnalysisField(key: "data", label: String(localized: "Weitere Banden"), kind: .multiline),
+            ]
+        case .sternVolmer:
+            // Löschung der Emission (oder Lebensdauer) eines Fluorophors/Photokatalysators durch steigende
+            // Quencherkonzentration; Auswertung I₀/I = 1 + K_SV·[Q] (Gerade durch (0 | 1))
+            return [
+                AnalysisField(key: "fluorophore", label: String(localized: "Fluorophor / Photokatalysator"), kind: .text),
+                AnalysisField(key: "fluorophoreConc", label: String(localized: "c(Fluorophor)"), kind: .number(unit: "µM")),
+                AnalysisField(key: "quencher", label: String(localized: "Quencher"), kind: .text),
+                AnalysisField(key: "quencherUnit", label: String(localized: "Einheit [Q] in den Messpunkten"),
+                              kind: .choice(["mM", "µM", "M"])),
+                AnalysisField(key: "solvent", label: String(localized: "Lösungsmittel"), kind: .choice(Self.solvents)),
+                AnalysisField(key: "excitation", label: String(localized: "Anregung λex"), kind: .number(unit: "nm")),
+                AnalysisField(key: "emission", label: String(localized: "Emission (λem / Bereich)"), kind: .text),
+                AnalysisField(key: "observable", label: String(localized: "Messgröße"),
+                              kind: .choice([String(localized: "Intensität (integriert)"), String(localized: "Intensität bei λmax"),
+                                             String(localized: "Lebensdauer τ")])),
+                AnalysisField(key: "degassing", label: String(localized: "Entgasung"),
+                              kind: .choice(["Freeze-Pump-Thaw", String(localized: "Ar gespült"), "Glovebox",
+                                             String(localized: "nicht entgast")])),
+                AnalysisField(key: "temperature", label: String(localized: "Temperatur"), kind: .number(unit: "°C")),
+                AnalysisField(key: "tau0", label: String(localized: "Lebensdauer τ₀ (für k_q)"), kind: .number(unit: "ns")),
+                AnalysisField(key: "data", label: String(localized: "Messpunkte: [Q] und I (bzw. τ), eine Zeile je Messung, [Q] = 0 → I₀"),
+                              kind: .multiline),
+                notes,
             ]
         case .ms:
             return [
@@ -341,6 +368,8 @@ nonisolated enum AnalysisMethod: String, CaseIterable, Sendable {
         case .nmr: ["solvent", "sampleMass", "temperature"]
         case .ir: ["technique"]
         case .uvVis: ["solvent", "concentration", "pathLength"]
+        case .sternVolmer: ["fluorophore", "fluorophoreConc", "quencherUnit", "solvent", "excitation", "emission", "observable",
+                            "degassing", "temperature", "tau0"]
         case .ms: ["kind", "ionization", "polarity", "formula"]
         case .gcms: ["column", "program", "carrier", "ionization", "massRange"]
         case .lcms: ["column", "eluent", "flow", "ionization", "polarity"]
@@ -445,7 +474,7 @@ nonisolated struct AnalysisEntry: Identifiable, Hashable, Codable, Sendable {
         case .ms:
             let kind = value("kind")
             return kind.isEmpty ? "MS" : kind
-        case .ir, .uvVis:
+        case .ir, .uvVis, .sternVolmer:
             return method.shortTitle
         case .other:
             let title = value("title")
@@ -470,6 +499,14 @@ nonisolated struct AnalysisEntry: Identifiable, Hashable, Codable, Sendable {
             guard d > 0 else { return [] }
             return [AnalysisResult(label: String(localized: "Extinktionskoeffizient"),
                                    value: "ε = \(Self.grouped(a / (c * d))) L·mol⁻¹·cm⁻¹")]
+        case .sternVolmer:
+            guard let fit = sternVolmerFit else { return [] }
+            var r = [AnalysisResult(label: "K_SV", value: Self.sternVolmerConstant(fit.ksvPerMolar)),
+                     AnalysisResult(label: "R²", value: String(format: "%.4f", fit.r2))]
+            if let tau0 = number("tau0"), tau0 > 0 {
+                r.append(AnalysisResult(label: "k_q", value: Self.scientific(fit.ksvPerMolar / (tau0 * 1e-9)) + " M⁻¹·s⁻¹"))
+            }
+            return r
         case .column:
             return recovery(from: "crudeMass", to: "isolatedMass")
         case .recrystallization:
@@ -488,6 +525,92 @@ nonisolated struct AnalysisEntry: Identifiable, Hashable, Codable, Sendable {
         default:
             return []
         }
+    }
+
+    // MARK: Stern-Volmer
+
+    /// Ein Messpunkt: Quencherkonzentration (in der Einheit des Eintrags) und Intensität bzw. Lebensdauer.
+    struct SternVolmerPoint: Hashable, Sendable {
+        let concentration: Double
+        let signal: Double
+    }
+
+    /// Ergebnis der Ausgleichsgeraden y = 1 + K·[Q] mit y = I₀/I (bzw. τ₀/τ).
+    struct SternVolmerFit: Hashable, Sendable {
+        /// Punkte als ([Q] in Eintragseinheit, I₀/I).
+        let ratios: [(x: Double, y: Double)]
+        /// K_SV in der Eintragseinheit⁻¹ (z. B. mM⁻¹).
+        let ksv: Double
+        let ksvPerMolar: Double
+        let r2: Double
+        let i0: Double
+        static func == (a: Self, b: Self) -> Bool { a.ksv == b.ksv && a.r2 == b.r2 && a.i0 == b.i0 && a.ratios.count == b.ratios.count }
+        func hash(into h: inout Hasher) { h.combine(ksv); h.combine(r2); h.combine(i0) }
+    }
+
+    /// Einheit von [Q] in den Messpunkten (Standard mM) und ihr Faktor zu mol/L.
+    var quencherUnit: (name: String, toMolar: Double) {
+        switch value("quencherUnit") {
+        case "µM", "uM": ("µM", 1e-6)
+        case "M": ("M", 1)
+        default: ("mM", 1e-3)
+        }
+    }
+
+    /// Messpunkte aus dem Feld „data“: je Zeile zwei Zahlen, getrennt durch Tab, Leerzeichen oder Semikolon
+    /// (dann ist Komma Dezimalzeichen); ohne diese Trenner wird am Komma getrennt ("1.5,2300"). Zeilen ohne zwei
+    /// Zahlen (Überschriften, Kommentare) werden übersprungen.
+    var sternVolmerPoints: [SternVolmerPoint] {
+        value("data").components(separatedBy: .newlines).compactMap { line in
+            let t = line.trimmingCharacters(in: .whitespaces)
+            guard !t.isEmpty else { return nil }
+            let usesSeparators = t.contains(where: { $0 == "\t" || $0 == " " || $0 == ";" })
+            let parts = (usesSeparators
+                ? t.split(whereSeparator: { $0 == "\t" || $0 == " " || $0 == ";" }).map { $0.replacingOccurrences(of: ",", with: ".") }
+                : t.split(separator: ",").map(String.init))
+            let nums = parts.compactMap { Double($0.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "−", with: "-")) }
+            guard parts.count >= 2, nums.count >= 2, nums[0] >= 0, nums[1] > 0 else { return nil }
+            return SternVolmerPoint(concentration: nums[0], signal: nums[1])
+        }
+    }
+
+    /// Ausgleichsgerade durch (0 | 1). I₀ ist der Mittelwert aller Punkte mit [Q] = 0; braucht I₀ und mindestens
+    /// einen Punkt mit [Q] > 0.
+    var sternVolmerFit: SternVolmerFit? {
+        let pts = sternVolmerPoints
+        let blanks = pts.filter { $0.concentration == 0 }.map(\.signal)
+        guard !blanks.isEmpty else { return nil }
+        let i0 = blanks.reduce(0, +) / Double(blanks.count)
+        let ratios = pts.map { (x: $0.concentration, y: i0 / $0.signal) }
+        let quenched = ratios.filter { $0.x > 0 }
+        guard !quenched.isEmpty else { return nil }
+        let ksv = quenched.reduce(0) { $0 + $1.x * ($1.y - 1) } / quenched.reduce(0) { $0 + $1.x * $1.x }
+        let mean = ratios.reduce(0) { $0 + $1.y } / Double(ratios.count)
+        let ssRes = ratios.reduce(0) { $0 + pow($1.y - (1 + ksv * $1.x), 2) }
+        let ssTot = ratios.reduce(0) { $0 + pow($1.y - mean, 2) }
+        let r2 = ssTot > 0 ? 1 - ssRes / ssTot : 1
+        return SternVolmerFit(ratios: ratios, ksv: ksv, ksvPerMolar: ksv / quencherUnit.toMolar, r2: r2, i0: i0)
+    }
+
+    /// "134 M⁻¹ (0.134 mM⁻¹)"
+    static func sternVolmerConstant(_ perMolar: Double) -> String {
+        func sig(_ v: Double) -> String {
+            let f = NumberFormatter()
+            f.locale = Locale(identifier: "en_US_POSIX"); f.usesSignificantDigits = true; f.maximumSignificantDigits = 3
+            f.usesGroupingSeparator = false
+            return f.string(from: NSNumber(value: v)) ?? String(v)
+        }
+        let molar = abs(perMolar) >= 1e5 || (abs(perMolar) < 0.01 && perMolar != 0) ? scientific(perMolar) : sig(perMolar)
+        return "\(molar) M⁻¹ (\(sig(perMolar / 1000)) mM⁻¹)"
+    }
+
+    /// "1.23 × 10⁹"
+    static func scientific(_ v: Double) -> String {
+        guard v != 0, v.isFinite else { return "0" }
+        let exp = Int(floor(log10(abs(v))))
+        let mantissa = v / pow(10, Double(exp))
+        let sup: [Character: Character] = ["0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹", "-": "⁻"]
+        return String(format: "%.2f", mantissa).replacingOccurrences(of: "-", with: "−") + " × 10" + String(String(exp).compactMap { sup[$0] })
     }
 
     // MARK: Drehwert
@@ -596,6 +719,25 @@ nonisolated struct AnalysisEntry: Identifiable, Hashable, Codable, Sendable {
             }
             if !data.isEmpty { parts.append(data) }
             if !parts.isEmpty { line += ": " + parts.joined(separator: "; ") }
+        case .sternVolmer:
+            // "Stern-Volmer (5CzBN, 15 µM, MeCN, λex = 427 nm, Freeze-Pump-Thaw, 20 °C): Quencher Salz 1;
+            //  I₀/I, 8 Punkte bis 10 mM; K_SV = 134 M⁻¹ (0.134 mM⁻¹), R² = 0.9981"
+            let ex = value("excitation"), temp = value("temperature")
+            line = heading + paren([value("fluorophore"), with("fluorophoreConc", "µM"), value("solvent"),
+                                    ex.isEmpty ? "" : "λex = \(ex) nm", value("emission").isEmpty ? "" : "λem \(value("emission"))",
+                                    value("degassing"), temp.isEmpty ? "" : "\(temp) °C"])
+            var parts: [String] = []
+            if !value("quencher").isEmpty { parts.append(String(localized: "Quencher \(value("quencher"))")) }
+            let pts = sternVolmerPoints
+            if !pts.isEmpty {
+                let isLifetime = value("observable").contains("τ")
+                let maxC = pts.map(\.concentration).max() ?? 0
+                let maxText = String(format: "%g", maxC)
+                parts.append((isLifetime ? "τ₀/τ" : "I₀/I") + String(localized: ", \(pts.count) Punkte bis \(maxText) \(quencherUnit.name)"))
+            }
+            let r = results
+            if !r.isEmpty { parts.append(r.map { "\($0.label) = \($0.value)" }.joined(separator: ", ")) }
+            if !parts.isEmpty { line += ": " + parts.joined(separator: "; ") }
         case .opticalRotation:
             // "Drehwert: [α]D²⁰ = +25.3 (c 1.00, CHCl₃); Literatur: +26.0; optische Reinheit 97 %"
             line = heading
@@ -671,6 +813,8 @@ nonisolated struct AnalysisEntry: Identifiable, Hashable, Codable, Sendable {
             else if has(["hmbc"]) { entry.values["nucleus"] = "HMBC" }
             else if has(["noesy"]) { entry.values["nucleus"] = "NOESY" }
             else if has(["1h"]) { entry.values["nucleus"] = "¹H" }
+        } else if has(["stern-volmer", "sternvolmer", "stern_volmer"]) {
+            entry = AnalysisEntry(method: .sternVolmer)
         } else if has(["gcms", "gc-ms"]) {
             entry = AnalysisEntry(method: .gcms)
         } else if has(["lcms", "lc-ms", "hplc-ms", "uplc-ms"]) {

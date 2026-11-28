@@ -25,7 +25,7 @@ struct YieldTableView: View {
                     header("m theor.", minWidth: 60).foregroundColor(.secondary)
                     header("Ausbeute", minWidth: 60).foregroundColor(.green); Text("").frame(width: 16)
                 }.padding(.bottom, 4); Divider()
-                ForEach($yields) { $yieldItem in YieldRowView(yieldData: $yieldItem, allChemicals: allChemicals, nameWidth: $nameWidth,
+                ForEach(yields) { yieldItem in YieldRowView(yieldData: $yields.element(yieldItem), allChemicals: allChemicals, nameWidth: $nameWidth,
                                  units: .init(amount: QuantityKind.amount.unit(amountUnit), volume: QuantityKind.volume.unit(volumeUnit),
                                               mass: QuantityKind.mass.unit(massUnit))) { yields.removeAll { $0.id == yieldItem.id } }; Divider() }
             }.padding(.horizontal, 12)
@@ -58,7 +58,7 @@ struct YieldRowView: View {
 
     var body: some View {
         GridRow {
-            TextField("Produktname", text: $tempName).focused($focusedField, equals: .name).textFieldStyle(.roundedBorder).frame(width: max(40, nameWidth - 8)).onAppear { tempName = yieldData.name }.onChange(of: yieldData.name) { _, newV in if focusedField != .name { tempName = newV } }.onSubmit { commitName() }.onChange(of: focusedField) { oldF, newF in if oldF == .name && newF != .name { commitName() } }
+            TextField("Produktname", text: $tempName).focused($focusedField, equals: .name).textFieldStyle(.roundedBorder).frame(width: max(40, nameWidth - 8)).latexPreview(tempName, isEditing: focusedField == .name) { focusedField = .name }.onAppear { tempName = yieldData.name }.onChange(of: yieldData.name) { _, newV in if focusedField != .name { tempName = newV } }.onSubmit { commitName() }.onChange(of: focusedField) { oldF, newF in if oldF == .name && newF != .name { commitName() } }
                 // Sofort speichern (siehe Ansatzgrößen) – sonst geht der Name beim direkten Wechsel des Ansatzes verloren
                 .onChange(of: tempName) { _, v in if focusedField == .name, yieldData.name != v { yieldData.name = v } }
             TextField("CAS", text: $yieldData.cas).focused($focusedField, equals: .cas).textFieldStyle(.roundedBorder).frame(minWidth: 70)

@@ -24,6 +24,10 @@ private struct GeneralSettingsView: View {
     @State private var language = AppLanguage.stored
     @AppStorage(DrawingApp.defaultsKey) private var drawingApp = DrawingApp.chemDraw.rawValue
     @AppStorage(CalculatorSeparator.defaultsKey) private var calculatorSeparator = CalculatorSeparator.point.rawValue
+    @AppStorage(AIAssistant.defaultsKey) private var aiAssistant = AIAssistant.claude.rawValue
+    @AppStorage(AIAssistant.opensChatKey) private var aiOpensChat = true
+    @State private var confirmClearWebData = false
+    @State private var webDataCleared = false
 
     var body: some View {
         Form {
@@ -54,6 +58,30 @@ private struct GeneralSettingsView: View {
                 Text("Bestimmt die Knöpfe „In … zeichnen“ und „In … bearbeiten“ bei der Reaktionsgleichung. Das andere Programm erreichst du über das kleine + daneben. Eine gespeicherte Zeichnung öffnet sich immer in dem Programm, mit dem sie gezeichnet wurde. ReShiki ist kostenlos und quelloffen (reshiki.com).")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            Section("Web-Apps") {
+                Picker("KI-Assistent", selection: $aiAssistant) {
+                    ForEach(AIAssistant.allCases) { Text(verbatim: $0.title).tag($0.rawValue) }
+                }
+                if let agent = (AIAssistant(rawValue: aiAssistant) ?? .claude).agent {
+                    Toggle("Als Chat in ChemJournal öffnen", isOn: $aiOpensChat)
+                    if aiOpensChat {
+                        AIAgentRows(agent: agent)
+                    }
+                }
+                Text("Web-Apps öffnest du über den Globus in der Symbolleiste: NMR-Vorhersage (nmrdb.org), SciFinder und der hier gewählte KI-Assistent. Jede öffnet sich als Tab im ChemJournal-Fenster; einen Tab ziehst du wie in Safari heraus, um ihn als eigenes Fenster zu nutzen. Anmeldungen bleiben gespeichert. Der KI-Chat schickt deine Fragen an den Agenten, der mit der App des Assistenten auf deinem Mac installiert ist (Claude Code, Codex bzw. Antigravity) – mit deiner Anmeldung, ohne API-Schlüssel und ohne Zugriff auf deine Dateien. Ist er nicht installiert, öffnet sich die Webseite.")
+                    .font(.caption).foregroundStyle(.secondary)
+                HStack {
+                    Spacer()
+                    Button(webDataCleared ? "Gelöscht" : "Anmeldungen und Daten der Web-Apps löschen …") { confirmClearWebData = true }
+                        .disabled(webDataCleared)
+                }
+                .confirmationDialog("Alle Anmeldungen, Cookies und gespeicherten Daten der Web-Apps löschen?", isPresented: $confirmClearWebData) {
+                    Button("Löschen", role: .destructive) { clearWebAppData { webDataCleared = true } }
+                    Button("Abbrechen", role: .cancel) {}
+                } message: {
+                    Text("Danach musst du dich bei SciFinder, beim KI-Assistenten usw. neu anmelden. Dein Journal ist davon nicht betroffen.")
+                }
+            }
             Section("Taschenrechner") {
                 Picker("Dezimaltrennzeichen", selection: $calculatorSeparator) {
                     Text("Punkt (1.5)").tag(CalculatorSeparator.point.rawValue)
@@ -64,6 +92,67 @@ private struct GeneralSettingsView: View {
             }
         }
         .formStyle(.grouped)
+    }
+}
+
+/// Agent des KI-Chats: ob er installiert und angemeldet ist, und welches Modell er nutzt.
+private struct AIAgentRows: View {
+    let agent: AIAgent
+    @State private var loggedIn: Bool?
+    @State private var models: [(id: String, title: String)] = []
+    @State private var model = ""
+
+    var body: some View {
+        Group {
+            LabeledContent("Verbunden über") {
+                if agent.isInstalled {
+                    Label { Text(verbatim: "\(agent.title) (\(agent.origin))") } icon: {
+                        Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                    }
+                } else {
+                    Label { Text("\(agent.title) nicht gefunden – öffnet die Webseite") } icon: {
+                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    }
+                }
+            }
+            if agent.isInstalled {
+                LabeledContent("Anmeldung") {
+                    HStack(spacing: 8) {
+                        switch loggedIn {
+                        case true?: Text("Angemeldet").foregroundStyle(.secondary)
+                        case false?: Text("Nicht angemeldet").foregroundStyle(.orange)
+                        case nil: Text(agent == .antigravity ? "über die Antigravity-App" : "wird geprüft …").foregroundStyle(.secondary)
+                        }
+                        if loggedIn != true {
+                            Button(agent == .antigravity ? "Antigravity öffnen" : "Anmelden …") { agent.startLogin() }
+                        }
+                    }
+                }
+                if !models.isEmpty {
+                    Picker("Modell", selection: $model) {
+                        Text("Standard").tag("")
+                        ForEach(models, id: \.id) { Text(verbatim: $0.title).tag($0.id) }
+                    }
+                    .onChange(of: model) { _, new in agent.model = new }
+                }
+            }
+        }
+        .task(id: agent) {
+            model = agent.model
+            models = agent.builtInModels
+            loggedIn = nil
+            async let status = agent.isLoggedIn()
+            async let list = agent.availableModels()
+            let (s, l) = await (status, list)
+            loggedIn = s
+            if !l.isEmpty { models = l }
+            if !model.isEmpty, !models.contains(where: { $0.id == model }) { models.append((model, model)) }
+        }
+        // Nach der Anmeldung im Terminal beim Zurückkehren neu prüfen
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            guard agent.isInstalled, loggedIn != true else { return }
+            Task { loggedIn = await agent.isLoggedIn() }
+        }
     }
 }
 

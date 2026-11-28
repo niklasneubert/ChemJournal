@@ -1,0 +1,536 @@
+import AppKit
+import Combine
+import Foundation
+
+// KI-Chat in ChemJournal: Fragen gehen an einen KI-Agenten, der schon auf dem Mac installiert ist – Claude Code (kommt
+// mit der Claude-App), Codex (kommt mit der ChatGPT-App) oder Antigravity (Google, Gemini). ChemJournal startet den
+// Agenten für jede Frage im Hintergrund und liest seine Antwort mit. Er nutzt die Anmeldung des Nutzers (kein
+// API-Schlüssel) und läuft ohne Werkzeuge bzw. schreibgeschützt in einem leeren Ordner: Er antwortet nur, liest und
+// ändert keine Dateien und sieht das Journal nicht.
+
+// MARK: - Agenten
+
+enum AIAgent: String, CaseIterable, Identifiable {
+    case claudeCode, codex, antigravity
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .claudeCode: "Claude Code"
+        case .codex: "Codex"
+        case .antigravity: "Antigravity"
+        }
+    }
+
+    /// Woher der Agent kommt (Einstellungen).
+    var origin: String {
+        switch self {
+        case .claudeCode: String(localized: "aus der Claude-App")
+        case .codex: String(localized: "aus der ChatGPT-App")
+        case .antigravity: String(localized: "von Google")
+        }
+    }
+
+    // MARK: Programm finden
+
+    /// Ausführbare Datei des Agenten oder nil, wenn er nicht installiert ist.
+    var executableURL: URL? {
+        let fm = FileManager.default
+        let home = AIAgentPaths.realHome
+        var candidates: [URL] = []
+        switch self {
+        case .claudeCode:
+            // Die Claude-App bringt Claude Code mit: …/claude-code/<Version>/<Kennung>/claude.app – neueste Version zuerst
+            let base = home.appendingPathComponent("Library/Application Support/Claude/claude-code", isDirectory: true)
+            let versions = ((try? fm.contentsOfDirectory(atPath: base.path)) ?? [])
+                .filter { !$0.hasPrefix(".") }
+                .sorted { $0.compare($1, options: .numeric) == .orderedDescending }
+            for version in versions {
+                let dir = base.appendingPathComponent(version, isDirectory: true)
+                for build in (try? fm.contentsOfDirectory(atPath: dir.path)) ?? [] where !build.hasPrefix(".") {
+                    candidates.append(dir.appendingPathComponent(build).appendingPathComponent("claude.app/Contents/MacOS/claude"))
+                }
+            }
+            candidates += [home.appendingPathComponent(".local/bin/claude"), home.appendingPathComponent(".claude/local/claude"),
+                           URL(fileURLWithPath: "/opt/homebrew/bin/claude"), URL(fileURLWithPath: "/usr/local/bin/claude")]
+        case .codex:
+            candidates += [home.appendingPathComponent(".local/bin/codex"),
+                           URL(fileURLWithPath: "/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex"),
+                           URL(fileURLWithPath: "/opt/homebrew/bin/codex"), URL(fileURLWithPath: "/usr/local/bin/codex")]
+        case .antigravity:
+            candidates += [home.appendingPathComponent(".gemini/bin/agy"),
+                           URL(fileURLWithPath: "/opt/homebrew/bin/agy"), URL(fileURLWithPath: "/usr/local/bin/agy")]
+        }
+        // isExecutableFile folgt Verknüpfungen – eine verwaiste Verknüpfung (alte Version gelöscht) zählt nicht
+        return candidates.first { fm.isExecutableFile(atPath: $0.path) }
+    }
+
+    var isInstalled: Bool { executableURL != nil }
+
+    // MARK: Modell
+
+    private var modelKey: String { "aiChat.model.\(rawValue)" }
+
+    /// Gewähltes Modell; leer = Standard des Agenten.
+    var model: String {
+        get { UserDefaults.standard.string(forKey: modelKey) ?? "" }
+        nonmutating set { UserDefaults.standard.set(newValue, forKey: modelKey) }
+    }
+
+    /// Modelle, die ohne Nachfrage beim Agenten bekannt sind (Claude Code versteht Kurznamen für das jeweils neueste).
+    var builtInModels: [(id: String, title: String)] {
+        switch self {
+        case .claudeCode: [("sonnet", "Sonnet"), ("opus", "Opus"), ("haiku", "Haiku")]
+        case .codex, .antigravity: []
+        }
+    }
+
+    /// Fragt den Agenten nach seinen Modellen (nur Antigravity kann das ohne Anfrage an ein Modell).
+    func availableModels() async -> [(id: String, title: String)] {
+        guard self == .antigravity, let exe = executableURL else { return builtInModels }
+        let output = await AgentProcess.run(exe, ["models"], timeout: 20)
+        return output.split(separator: "\n").compactMap { line in
+            let parts = line.split(separator: "\t", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+            guard parts.count == 2, !parts[0].isEmpty, !parts[0].contains(" ") else { return nil }
+            return (parts[0], parts[1])
+        }
+    }
+
+    // MARK: Anmeldung
+
+    /// Angemeldet? nil = lässt sich ohne Anfrage nicht feststellen.
+    func isLoggedIn() async -> Bool? {
+        guard let exe = executableURL else { return nil }
+        switch self {
+        case .claudeCode:
+            let output = await AgentProcess.run(exe, ["auth", "status"], timeout: 15)
+            guard let data = output.data(using: .utf8),
+                  let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let loggedIn = obj["loggedIn"] as? Bool else { return nil }
+            return loggedIn
+        case .codex:
+            let output = await AgentProcess.run(exe, ["login", "status"], timeout: 15).lowercased()
+            if output.contains("not logged in") { return false }
+            return output.contains("logged in") ? true : nil
+        case .antigravity:
+            return nil
+        }
+    }
+
+    /// Anmeldung im Terminal (Claude Code, Codex) bzw. in der Antigravity-App. Die Zugangsdaten gibt der Nutzer
+    /// dort selbst ein; ChemJournal sieht sie nie.
+    func startLogin() {
+        switch self {
+        case .claudeCode, .codex:
+            guard let exe = executableURL else { return }
+            let args = self == .claudeCode ? "auth login" : "login"
+            let script = """
+            #!/bin/zsh
+            clear
+            echo "Anmeldung bei \(title) für den KI-Chat in ChemJournal."
+            echo
+            '\(exe.path.replacingOccurrences(of: "'", with: "'\\''"))' \(args)
+            echo
+            echo "Fertig – du kannst dieses Fenster schließen und in ChemJournal weiterfragen."
+            """
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("ChemJournal-\(title.replacingOccurrences(of: " ", with: "-"))-Anmeldung.command")
+            do {
+                try script.write(to: url, atomically: true, encoding: .utf8)
+                try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: url.path)
+                NSWorkspace.shared.open(url)
+            } catch {
+                NSSound.beep()
+            }
+        case .antigravity:
+            if let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.google.antigravity") {
+                NSWorkspace.shared.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration())
+            }
+        }
+    }
+
+    /// Fehlertexte, die auf eine fehlende oder abgelaufene Anmeldung deuten.
+    static func looksLikeLoginProblem(_ text: String) -> Bool {
+        let t = text.lowercased()
+        return ["not logged in", "log in", "login", "/login", "authenticat", "sign in", "unauthorized", "401", "oauth", "credentials"]
+            .contains { t.contains($0) }
+    }
+
+    // MARK: Aufruf
+
+    /// Hinweis an den Agenten (bei Claude Code als Systemanweisung, sonst vor der ersten Frage).
+    static let instructions = """
+    Du bist der KI-Assistent in ChemJournal, einem elektronischen Laborjournal für Chemikerinnen und Chemiker. \
+    Beantworte Fragen zu Chemie, Laborpraxis, Synthese, Aufarbeitung, Analytik und Auswertung direkt im Chat. \
+    Du hast keinen Zugriff auf Dateien, das Journal oder den Computer und sollst keine Werkzeuge benutzen. \
+    Antworte in der Sprache der Frage, klar und fachlich korrekt; kennzeichne Unsicherheiten. \
+    Formatiere mit Markdown. Schreibe mathematische Formeln in LaTeX zwischen $…$ (abgesetzt $$…$$) und \
+    chemische Formeln und Reaktionsgleichungen mit \\ce{…} (mhchem), z. B. $\\ce{2 H2 + O2 -> 2 H2O}$.
+    """
+
+    /// Argumente für eine Frage. Die Frage selbst geht bei Claude Code und Codex über die Standardeingabe (sonst
+    /// würde eine Frage, die mit „-“ beginnt, als Option gelesen).
+    func arguments(prompt: String, session: String?, workDirectory: URL) -> (args: [String], stdin: String?) {
+        let model = model
+        switch self {
+        case .claudeCode:
+            var a = ["-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
+                     "--tools", "", "--strict-mcp-config", "--disable-slash-commands",
+                     "--append-system-prompt", Self.instructions]
+            if let session { a += ["--resume", session] }
+            if !model.isEmpty { a += ["--model", model] }
+            return (a, prompt)
+        case .codex:
+            var a = ["exec"]
+            for feature in ["shell_tool", "computer_use", "browser_use", "in_app_browser", "apps"] { a += ["--disable", feature] }
+            a += ["--sandbox", "read-only", "--skip-git-repo-check", "-C", workDirectory.path, "--color", "never"]
+            if !model.isEmpty { a += ["-m", model] }
+            if let session { a += ["resume", "--json", session, "-"] } else { a += ["--json", "-"] }
+            return (a, prompt)
+        case .antigravity:
+            var a = ["-p", prompt, "--output-format", "stream-json", "--sandbox", "--disable-slash-commands"]
+            if let session { a += ["--conversation", session] }
+            if !model.isEmpty { a += ["--model", model] }
+            return (a, nil)
+        }
+    }
+}
+
+// MARK: - Prozess
+
+/// Ein Lauf des Agenten. Liest die Ausgabe zeilenweise auf einem Hintergrund-Thread und meldet jede Zeile in
+/// Reihenfolge auf dem Hauptthread.
+nonisolated final class AgentProcess: @unchecked Sendable {
+    private let process = Process()
+
+    init(executable: URL, arguments: [String], directory: URL) {
+        process.executableURL = executable
+        process.arguments = arguments
+        process.currentDirectoryURL = directory
+        process.environment = Self.environment
+    }
+
+    /// Umgebung ohne Spuren eines anderen Agenten (z. B. wenn ChemJournal aus Claude Code heraus gestartet wurde)
+    /// und mit den üblichen Programmpfaden.
+    static var environment: [String: String] {
+        var env = ProcessInfo.processInfo.environment.filter { key, _ in
+            !(key.hasPrefix("CLAUDE") || key == "ANTHROPIC_BASE_URL" || key == "AI_AGENT" || key.hasPrefix("__CF") || key == "CFFIXED_USER_HOME")
+        }
+        let home = AIAgentPaths.realHome.path
+        let extra = ["/opt/homebrew/bin", "/usr/local/bin", "\(home)/.local/bin"]
+        env["PATH"] = ((env["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin").split(separator: ":").map(String.init) + extra)
+            .reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+            .joined(separator: ":")
+        env["HOME"] = home
+        env["NO_COLOR"] = "1"
+        env["TERM"] = "dumb"
+        return env
+    }
+
+    func start(stdin: String?, onLine: @escaping @MainActor (String) -> Void,
+               onExit: @escaping @MainActor (_ status: Int32, _ stderr: String) -> Void) throws {
+        let out = Pipe(), err = Pipe()
+        process.standardOutput = out
+        process.standardError = err
+        let input = stdin.map { _ in Pipe() }
+        process.standardInput = input ?? FileHandle.nullDevice
+        try process.run()
+        if let input, let stdin {
+            let handle = input.fileHandleForWriting
+            DispatchQueue.global(qos: .userInitiated).async {
+                try? handle.write(contentsOf: Data(stdin.utf8))
+                try? handle.close()
+            }
+        }
+
+        // Fehlerausgabe parallel lesen, damit die Pipe nicht voll läuft
+        let errorBox = ErrorBox()
+        let group = DispatchGroup()
+        group.enter()
+        DispatchQueue.global(qos: .utility).async {
+            errorBox.data = err.fileHandleForReading.readDataToEndOfFile()
+            group.leave()
+        }
+
+        let process = process
+        DispatchQueue.global(qos: .userInitiated).async {
+            let handle = out.fileHandleForReading
+            var buffer = Data()
+            func deliver(_ slice: Data) {
+                guard let line = String(data: slice, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines), !line.isEmpty else { return }
+                DispatchQueue.main.async { MainActor.assumeIsolated { onLine(line) } }
+            }
+            while true {
+                let chunk = handle.availableData
+                if chunk.isEmpty { break }
+                buffer.append(chunk)
+                while let newline = buffer.firstIndex(of: 0x0A) {
+                    deliver(buffer[buffer.startIndex..<newline])
+                    buffer.removeSubrange(buffer.startIndex...newline)
+                }
+            }
+            if !buffer.isEmpty { deliver(buffer) }
+            process.waitUntilExit()
+            group.wait()
+            let status = process.terminationStatus
+            let stderr = String(decoding: errorBox.data.suffix(16_000), as: UTF8.self)
+            DispatchQueue.main.async { MainActor.assumeIsolated { onExit(status, stderr) } }
+        }
+    }
+
+    func terminate() {
+        if process.isRunning { process.terminate() }
+    }
+
+    private final class ErrorBox: @unchecked Sendable { var data = Data() }
+
+    /// Kurzer Aufruf ohne Gespräch (Modelle, Anmeldestatus): gesamte Ausgabe als Text.
+    static func run(_ executable: URL, _ arguments: [String], timeout: TimeInterval) async -> String {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                let process = Process()
+                process.executableURL = executable
+                process.arguments = arguments
+                process.currentDirectoryURL = AIAgentPaths.workDirectory
+                process.environment = environment
+                let out = Pipe()
+                process.standardOutput = out
+                process.standardError = out
+                process.standardInput = FileHandle.nullDevice
+                guard (try? process.run()) != nil else { continuation.resume(returning: ""); return }
+                let timer = DispatchWorkItem { if process.isRunning { process.terminate() } }
+                DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: timer)
+                let data = out.fileHandleForReading.readDataToEndOfFile()
+                process.waitUntilExit()
+                timer.cancel()
+                continuation.resume(returning: String(decoding: data, as: UTF8.self))
+            }
+        }
+    }
+}
+
+/// Leerer Arbeitsordner für die Agenten (sie sollen dort nichts finden); ohne Hauptthread-Bindung.
+nonisolated enum AIAgentPaths {
+    /// Echter Benutzerordner (aus der Benutzerdatenbank) – dort liegen die Agenten und ihre Anmeldungen, auch wenn
+    /// ChemJournal mit einem umgeleiteten Ordner läuft.
+    static var realHome: URL {
+        if let pw = getpwuid(getuid()), let dir = pw.pointee.pw_dir {
+            return URL(fileURLWithPath: String(cString: dir), isDirectory: true)
+        }
+        return FileManager.default.homeDirectoryForCurrentUser
+    }
+
+    static var workDirectory: URL {
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let dir = support.appendingPathComponent("ChemJournal/KI-Chat", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+}
+
+// MARK: - Gespräch
+
+struct AIChatMessage: Identifiable, Equatable {
+    enum Role: String { case user, assistant, notice }
+    let id = UUID()
+    var role: Role
+    var text: String
+    var isStreaming = false
+    /// Hinweis mit Knopf „Anmelden …“.
+    var offersLogin = false
+    /// Hinweis mit Knopf „Webseite öffnen“.
+    var offersWebsite = false
+}
+
+@MainActor
+final class AIChatModel: ObservableObject {
+    let agent: AIAgent
+    let assistant: AIAssistant
+
+    @Published private(set) var messages: [AIChatMessage] = []
+    @Published private(set) var isRunning = false
+    @Published var draft = ""
+
+    /// Gesprächskennung des Agenten – Folgefragen setzen das Gespräch fort.
+    private var session: String?
+    private var running: AgentProcess?
+    private var wasStopped = false
+
+    // Zustand des laufenden Durchgangs
+    private var turnSession: String?
+    private var turnError: String?
+    private var sawTextDelta = false
+
+    init(agent: AIAgent, assistant: AIAssistant) {
+        self.agent = agent
+        self.assistant = assistant
+    }
+
+    var canSend: Bool { !isRunning && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    func send() {
+        let question = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !question.isEmpty, !isRunning else { return }
+        draft = ""
+        messages.append(AIChatMessage(role: .user, text: question))
+
+        guard let exe = agent.executableURL else {
+            messages.append(AIChatMessage(role: .notice,
+                                          text: String(localized: "\(agent.title) wurde auf diesem Mac nicht gefunden. Installiere die passende App oder öffne die Webseite."),
+                                          offersWebsite: true))
+            return
+        }
+        // Claude Code bekommt den Hinweis als Systemanweisung, die anderen vor der ersten Frage
+        let prompt = (session == nil && agent != .claudeCode) ? "[\(AIAgent.instructions)]\n\n\(question)" : question
+        let (args, stdin) = agent.arguments(prompt: prompt, session: session, workDirectory: AIAgentPaths.workDirectory)
+
+        let reply = AIChatMessage(role: .assistant, text: "", isStreaming: true)
+        messages.append(reply)
+        let replyID = reply.id
+        turnSession = nil
+        turnError = nil
+        sawTextDelta = false
+        wasStopped = false
+
+        let process = AgentProcess(executable: exe, arguments: args, directory: AIAgentPaths.workDirectory)
+        do {
+            try process.start(stdin: stdin,
+                              onLine: { [weak self] line in self?.handle(line, replyID: replyID) },
+                              onExit: { [weak self] status, stderr in self?.finish(replyID: replyID, status: status, stderr: stderr) })
+            running = process
+            isRunning = true
+        } catch {
+            update(replyID) { $0 = AIChatMessage(role: .notice, text: String(localized: "\(agent.title) ließ sich nicht starten: \(error.localizedDescription)")) }
+        }
+    }
+
+    func stop() {
+        guard isRunning else { return }
+        wasStopped = true
+        running?.terminate()
+    }
+
+    func newConversation() {
+        stop()
+        running = nil
+        isRunning = false
+        session = nil
+        messages = []
+    }
+
+    // MARK: Ausgabe lesen
+
+    private func handle(_ line: String, replyID: UUID) {
+        guard let data = line.data(using: .utf8),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
+        switch agent {
+        case .claudeCode:
+            let type = obj["type"] as? String
+            if let sid = obj["session_id"] as? String { turnSession = sid }
+            if type == "stream_event", let event = obj["event"] as? [String: Any] {
+                if event["type"] as? String == "content_block_delta", let delta = event["delta"] as? [String: Any],
+                   delta["type"] as? String == "text_delta", let text = delta["text"] as? String {
+                    sawTextDelta = true
+                    append(text, to: replyID)
+                } else if event["type"] as? String == "content_block_start",
+                          (event["content_block"] as? [String: Any])?["type"] as? String == "text" {
+                    separateParagraph(replyID)
+                }
+            } else if type == "assistant", !sawTextDelta, let message = obj["message"] as? [String: Any],
+                      let content = message["content"] as? [[String: Any]] {
+                for block in content where block["type"] as? String == "text" {
+                    if let text = block["text"] as? String { separateParagraph(replyID); append(text, to: replyID) }
+                }
+            } else if type == "result" {
+                if obj["is_error"] as? Bool == true {
+                    turnError = (obj["result"] as? String) ?? (obj["subtype"] as? String)
+                } else if text(of: replyID).isEmpty, let result = obj["result"] as? String {
+                    append(result, to: replyID)
+                }
+            }
+        case .codex:
+            switch obj["type"] as? String {
+            case "thread.started":
+                turnSession = obj["thread_id"] as? String
+            case "item.completed":
+                if let item = obj["item"] as? [String: Any], item["type"] as? String == "agent_message", let text = item["text"] as? String {
+                    separateParagraph(replyID)
+                    append(text, to: replyID)
+                }
+            case "turn.failed":
+                turnError = ((obj["error"] as? [String: Any])?["message"] as? String) ?? String(localized: "Unbekannter Fehler")
+            case "error":
+                turnError = (obj["message"] as? String) ?? turnError
+            default:
+                break
+            }
+        case .antigravity:
+            if let cid = obj["conversation_id"] as? String { turnSession = cid }
+            switch obj["event"] as? String {
+            case "step_update":
+                if let step = obj["step_update"] as? [String: Any], step["step_type"] as? String == "agent_response",
+                   let delta = step["text_delta"] as? String {
+                    append(delta, to: replyID)
+                }
+            case "result":
+                if let result = obj["result"] as? [String: Any] {
+                    if let cid = result["conversation_id"] as? String { turnSession = cid }
+                    if let status = result["status"] as? String, status != "SUCCESS" {
+                        turnError = (result["error"] as? String) ?? (result["message"] as? String) ?? status
+                    } else if text(of: replyID).isEmpty, let response = result["response"] as? String {
+                        append(response, to: replyID)
+                    }
+                }
+            case "error":
+                turnError = (obj["message"] as? String) ?? ((obj["error"] as? [String: Any])?["message"] as? String) ?? turnError
+            default:
+                break
+            }
+        }
+    }
+
+    private func finish(replyID: UUID, status: Int32, stderr: String) {
+        running = nil
+        isRunning = false
+        let answer = text(of: replyID).trimmingCharacters(in: .whitespacesAndNewlines)
+
+        if wasStopped {
+            if answer.isEmpty { messages.removeAll { $0.id == replyID } } else { update(replyID) { $0.isStreaming = false } }
+            return
+        }
+        if turnError == nil, !answer.isEmpty {
+            update(replyID) { $0.text = answer; $0.isStreaming = false }
+            if let turnSession { session = turnSession }
+            return
+        }
+        // Fehler: Meldung des Agenten, sonst die letzten Zeilen seiner Fehlerausgabe
+        let lastLines = stderr.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty && !$0.hasPrefix("Reading additional input") && !$0.hasPrefix("warning:") }
+            .suffix(4).joined(separator: "\n")
+        let detail = turnError ?? (lastLines.isEmpty ? String(localized: "\(agent.title) hat ohne Antwort aufgehört (Code \(status)).") : lastLines)
+        let login = AIAgent.looksLikeLoginProblem(detail)
+        let text = login
+            ? String(localized: "\(agent.title) ist nicht angemeldet. Melde dich einmal an – danach funktioniert der Chat mit deinem Konto.") + "\n\n" + detail
+            : detail
+        update(replyID) { $0 = AIChatMessage(role: .notice, text: text, offersLogin: login, offersWebsite: !login) }
+    }
+
+    // MARK: Hilfen
+
+    private func text(of id: UUID) -> String { messages.first { $0.id == id }?.text ?? "" }
+
+    private func update(_ id: UUID, _ change: (inout AIChatMessage) -> Void) {
+        guard let i = messages.firstIndex(where: { $0.id == id }) else { return }
+        change(&messages[i])
+    }
+
+    private func append(_ text: String, to id: UUID) {
+        update(id) { $0.text += text }
+    }
+
+    /// Neuer Textblock nach einem vorhandenen: Absatz dazwischen.
+    private func separateParagraph(_ id: UUID) {
+        update(id) { message in
+            if !message.text.isEmpty, !message.text.hasSuffix("\n\n") { message.text += message.text.hasSuffix("\n") ? "\n" : "\n\n" }
+        }
+    }
+}

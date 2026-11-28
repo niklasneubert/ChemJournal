@@ -194,4 +194,30 @@ struct AnalysisNestingTests {
         let old = try JSONDecoder().decode(AnalysisEntry.self, from: Data(#"{"method":"nmr"}"#.utf8))
         #expect(old.parentID == nil)
     }
+
+    @Test("Stern-Volmer: K_SV aus Messpunkten, Gerade durch (0 | 1)")
+    func sternVolmer() throws {
+        #expect(AnalysisGroup.spectroscopy.methods.contains(.sternVolmer))
+        #expect(AnalysisMethod.sternVolmer.hasCustomSymbol)
+        // I = 1000 / (1 + 0.134·c) → K_SV = 0.134 mM⁻¹ = 134 M⁻¹
+        let rows = [0.0, 1, 2, 3, 4, 5].map { c in "\(c)\t\(1000 / (1 + 0.134 * c))" }
+        var e = AnalysisEntry(method: .sternVolmer)
+        e.values = ["fluorophore": "5CzBN", "fluorophoreConc": "15", "solvent": "MeCN", "excitation": "427",
+                    "quencher": "Salz 1", "tau0": "10", "data": "c (mM)\tI\n" + rows.joined(separator: "\n")]
+        #expect(e.sternVolmerPoints.count == 6)
+        let fit = try #require(e.sternVolmerFit)
+        #expect(abs(fit.ksv - 0.134) < 1e-9 && abs(fit.ksvPerMolar - 134) < 1e-6 && fit.r2 > 0.9999)
+        #expect(e.results.first?.value == "134 M⁻¹ (0.134 mM⁻¹)")
+        #expect(e.results.last?.value == "1.34 × 10¹⁰ M⁻¹·s⁻¹")
+        #expect(e.heading == "Stern-Volmer")
+        #expect(e.summary.hasPrefix("Stern-Volmer (5CzBN, 15 µM, MeCN, λex = 427 nm): Quencher Salz 1; I₀/I, 6 Punkte bis 5 mM"))
+        // Dezimalkomma mit Semikolon, Komma als Trenner, Einheit µM, zwei I₀-Messungen werden gemittelt
+        var f = AnalysisEntry(method: .sternVolmer)
+        f.values = ["quencherUnit": "µM", "data": "0; 990\n0; 1010\n500;666,6667\n1000,500"]
+        let g = try #require(f.sternVolmerFit)
+        #expect(f.sternVolmerPoints.count == 4 && g.i0 == 1000 && abs(g.ksvPerMolar - 1000) < 1e-2)
+        // Ohne I₀ kein Ergebnis
+        f.values["data"] = "1\t800\n2\t700"
+        #expect(f.sternVolmerFit == nil && f.results.isEmpty)
+    }
 }

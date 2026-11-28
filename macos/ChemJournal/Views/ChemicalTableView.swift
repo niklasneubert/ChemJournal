@@ -5,6 +5,12 @@ import AppKit
 struct ChemicalTableView: View {
     @Binding var chemicals: [ChemicalData]
     @Binding var showSmartExtract: Bool
+    @Binding var showsStorage: Bool
+    let reference: ChemicalData?
+    let onMove: (UUID, UUID) -> Void
+    @Namespace private var tableSpace
+    @State private var rowCenters: [UUID: CGFloat] = [:]
+    @GestureState private var dropTarget: UUID?
     @State private var nameWidth: CGFloat = 160
     @State private var showScaleModal = false
     @State private var scaleFactorText = "1.0"
@@ -30,13 +36,21 @@ struct ChemicalTableView: View {
                         .padding(.horizontal, 8).padding(.vertical, 4)
                         .background(Color.purple.opacity(0.1)).cornerRadius(6)
                 }.buttonStyle(.plain)
+                Button { showsStorage.toggle() } label: {
+                    Image(systemName: showsStorage ? "minus" : "plus").frame(width: 20, height: 20)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel(showsStorage ? Text("Lagerspalte ausblenden") : Text("Lagerspalte einblenden"))
+                .help(showsStorage ? Text("Lagerspalte ausblenden") : Text("Lagerspalte einblenden"))
             }.padding([.top, .leading, .trailing], 12).padding(.bottom, 8)
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
                 GridRow {
+                    Image(systemName: "checkmark").foregroundStyle(.secondary).help("Hinzugegeben")
                     HStack(spacing: 0) {
                         Text("Name").fontWeight(.bold).frame(maxWidth: .infinity, alignment: .leading)
                         ColumnResizeHandle(width: $nameWidth)
                     }.frame(width: nameWidth)
+                    if showsStorage { columnHeader("Lager", minWidth: 80) }
                     // Gleiche Mindestbreiten wie die Felder darunter – sonst rücken die Köpfe einer leeren Tabelle zusammen
                     columnHeader("eq", minWidth: 40); columnHeader("CAS", minWidth: 70); columnHeader("M (g/mol)", minWidth: 60)
                     columnHeader("d (g/cm3)", minWidth: 60)
@@ -48,19 +62,26 @@ struct ChemicalTableView: View {
                     Text("").frame(width: 16)
                 }.padding(.bottom, 4)
                 Divider()
-                ForEach($chemicals) { $chem in
-                    ChemicalRowView(chemical: $chem, allChemicals: chemicals, nameWidth: $nameWidth,
+                ForEach(chemicals) { chem in
+                    ChemicalRowView(chemical: $chemicals.element(chem), reference: reference,
+                                    showsStorage: showsStorage, nameWidth: $nameWidth,
                                     units: .init(amount: QuantityKind.amount.unit(amountUnit), volume: QuantityKind.volume.unit(volumeUnit),
-                                                 mass: QuantityKind.mass.unit(massUnit))) { triggerGlobalUpdate() } onDelete: { chemicals.removeAll { $0.id == chem.id } }
+                                                 mass: QuantityKind.mass.unit(massUnit)),
+                                    onUpdate: triggerGlobalUpdate,
+                                    onDelete: { chemicals.removeAll { $0.id == chem.id } },
+                                    reorderHandle: reorderHandle(for: chem))
                     Divider()
                 }
-            }.padding(.horizontal, 12)
+            }
+            .coordinateSpace(name: tableSpace)
+            .onPreferenceChange(ReagentCenterKey.self) { rowCenters = $0 }
+            .padding(.horizontal, 12)
             Button(action: { chemicals.append(ChemicalData()) }) { HStack { Image(systemName: "plus"); Text("Chemikalie hinzufügen") }.font(.subheadline).foregroundColor(.green).padding(12) }.buttonStyle(.plain)
         }
         .background(Color(NSColor.textBackgroundColor).opacity(0.5)).cornerRadius(8)
         .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.gray.opacity(0.2), lineWidth: 1))
-        .onChange(of: chemicals.first?.amount) { _, _ in triggerGlobalUpdate() }
-        .onChange(of: chemicals.first?.equivalents) { _, _ in triggerGlobalUpdate() }
+        .onChange(of: reference?.amount) { _, _ in triggerGlobalUpdate() }
+        .onChange(of: reference?.equivalents) { _, _ in triggerGlobalUpdate() }
         .sheet(isPresented: $showScaleModal) {
             VStack(alignment: .leading, spacing: 16) {
                 Text("Ansatz skalieren").font(.title2.bold())
@@ -72,6 +93,27 @@ struct ChemicalTableView: View {
         .sheet(isPresented: $showSmartExtract) {
             SmartExtractSheet { rows in chemicals.append(contentsOf: rows) }
         }
+    }
+
+    private func reorderHandle(for row: ChemicalData) -> some View {
+        Image(systemName: "line.3.horizontal")
+            .foregroundStyle(dropTarget == row.id ? Color.accentColor : Color.secondary)
+            .frame(width: 22, height: 24)
+            .background(dropTarget == row.id ? Color.accentColor.opacity(0.2) : Color.clear, in: RoundedRectangle(cornerRadius: 4))
+            .contentShape(Rectangle())
+            .background(GeometryReader { geo in
+                Color.clear.preference(key: ReagentCenterKey.self, value: [row.id: geo.frame(in: .named(tableSpace)).midY])
+            })
+            .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .named(tableSpace))
+                .updating($dropTarget) { drag, target, _ in target = nearestRow(to: drag.location.y) }
+                .onEnded { drag in
+                    if let target = nearestRow(to: drag.location.y) { onMove(row.id, target) }
+                })
+            .help("Ziehen, um die Chemikalie zu verschieben")
+    }
+
+    private func nearestRow(to y: CGFloat) -> UUID? {
+        rowCenters.min { abs($0.value - y) < abs($1.value - y) }?.key
     }
 
     private func columnHeader(_ title: LocalizedStringKey, minWidth: CGFloat) -> some View {
@@ -87,14 +129,14 @@ struct ChemicalTableView: View {
         }
     }
 
-    /// Rechnet alle Zeilen über ihre Äquivalente aus der ersten Zeile (Leit-Reaktand) neu.
+    /// Rechnet alle Zeilen über ihre Äquivalente aus dem Leit-Reaktanden neu.
     func triggerGlobalUpdate() {
-        guard chemicals.count > 1 else { return }
-        let refN = parseDecimal(chemicals[0].amount) ?? 0.0
-        let refEq = parseDecimal(chemicals[0].equivalents) ?? 1.0
+        guard chemicals.count > 1, let reference, let current = chemicals.first(where: { $0.id == reference.id }) else { return }
+        let refN = parseDecimal(current.amount) ?? 0.0
+        let refEq = parseDecimal(current.equivalents) ?? 1.0
         let baseAmount = refN / (refEq > 0 ? refEq : 1.0)
         guard baseAmount > 0 else { return }
-        for i in 1..<chemicals.count {
+        for i in chemicals.indices where chemicals[i].id != current.id {
             let eq = parseDecimal(chemicals[i].equivalents) ?? 0.0
             if eq > 0 {
                 let newN = eq * baseAmount; chemicals[i].amount = format4(newN)
@@ -150,20 +192,34 @@ struct SmartExtractSheet: View {
     }
 }
 
+private struct ReagentCenterKey: PreferenceKey {
+    static let defaultValue: [UUID: CGFloat] = [:]
+    static func reduce(value: inout [UUID: CGFloat], nextValue: () -> [UUID: CGFloat]) {
+        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
+    }
+}
+
 // MARK: - Tabellenzeile
-struct ChemicalRowView: View {
-    @Binding var chemical: ChemicalData; var allChemicals: [ChemicalData]; @Binding var nameWidth: CGFloat; var units = QuantityUnitSet.base; var onUpdate: () -> Void; var onDelete: () -> Void
+struct ChemicalRowView<Handle: View>: View {
+    @Binding var chemical: ChemicalData; let reference: ChemicalData?; let showsStorage: Bool; @Binding var nameWidth: CGFloat; var units = QuantityUnitSet.base; var onUpdate: () -> Void; var onDelete: () -> Void
+    let reorderHandle: Handle
     enum Field { case name, eq, cas, molarMass, density, purity, amount, volume, mass }
     @FocusState private var focusedField: Field?; @State private var tempName: String = ""
     @State private var unitEdit = UnitEditBuffer<Field>()
     @State private var casStatus: CASLookupStatus = .idle
     var body: some View {
         GridRow {
+            Toggle("Hinzugegeben", isOn: $chemical.isAdded)
+                .toggleStyle(.checkbox).labelsHidden().tint(.green).help("Hinzugegeben")
             TextField("Name", text: $tempName).focused($focusedField, equals: .name).textFieldStyle(.roundedBorder).frame(width: max(40, nameWidth - 8))
+                .latexPreview(tempName, isEditing: focusedField == .name) { focusedField = .name }
                 .onAppear { tempName = chemical.name }.onChange(of: chemical.name) { _, newV in if focusedField != .name { tempName = newV } }.onSubmit { commitName() }.onChange(of: focusedField) { oldF, newF in if oldF == .name && newF != .name { commitName() } }
                 // Jeden Tastendruck sofort speichern – sonst ginge der Name verloren, wenn man direkt zu einem anderen
                 // Ansatz wechselt (das Feld verliert dann nicht erst den Fokus). Formatiert wird beim Verlassen des Feldes.
                 .onChange(of: tempName) { _, v in if focusedField == .name, chemical.name != v { chemical.name = v } }
+            if showsStorage {
+                TextField("Lager", text: $chemical.storageLocation).textFieldStyle(.roundedBorder).frame(minWidth: 80)
+            }
             TextField("eq", text: $chemical.equivalents).focused($focusedField, equals: .eq).textFieldStyle(.roundedBorder).frame(minWidth: 40).onChange(of: chemical.equivalents) { _, _ in calculate(source: .eq) }
             TextField("CAS", text: $chemical.cas).focused($focusedField, equals: .cas).textFieldStyle(.roundedBorder).frame(minWidth: 70)
                 .overlay(alignment: .trailing) { CASStatusIcon(status: casStatus) }
@@ -175,7 +231,10 @@ struct ChemicalRowView: View {
             TextField("n", text: unitBinding($chemical.amount, field: .amount, unit: units.amount, kind: .amount, buffer: $unitEdit)).focused($focusedField, equals: .amount).textFieldStyle(.roundedBorder).frame(minWidth: 60).onChange(of: chemical.amount) { _, _ in calculate(source: .amount) }
             TextField("V", text: unitBinding($chemical.volume, field: .volume, unit: units.volume, kind: .volume, buffer: $unitEdit)).focused($focusedField, equals: .volume).textFieldStyle(.roundedBorder).frame(minWidth: 60).onChange(of: chemical.volume) { _, _ in calculate(source: .volume) }
             TextField("m", text: unitBinding($chemical.mass, field: .mass, unit: units.mass, kind: .mass, buffer: $unitEdit)).focused($focusedField, equals: .mass).textFieldStyle(.roundedBorder).frame(minWidth: 60).onChange(of: chemical.mass) { _, _ in calculate(source: .mass) }
-            Button(action: onDelete) { Image(systemName: "trash").foregroundColor(.red) }.buttonStyle(.plain)
+            HStack(spacing: 6) {
+                reorderHandle
+                Button(action: onDelete) { Image(systemName: "trash").foregroundColor(.red) }.buttonStyle(.plain)
+            }
         }.padding(.vertical, 4)
         // Beim Verlassen des Feldes oder Wechsel der Einheit wieder den umgerechneten Wert zeigen
         .onChange(of: focusedField) { _, _ in unitEdit = UnitEditBuffer() }
@@ -212,9 +271,9 @@ struct ChemicalRowView: View {
     private func calculate(source: Field, forceCalc: Bool = false) {
         guard focusedField == source || forceCalc else { return }
         let M = parseDecimal(chemical.molarMass) ?? 0.0; let d = parseDecimal(chemical.density) ?? 0.0
-        let isRef = (allChemicals.first?.id == chemical.id)
-        let refEq = parseDecimal(allChemicals.first?.equivalents ?? "") ?? 1.0
-        let baseAmount = (parseDecimal(allChemicals.first?.amount ?? "") ?? 0.0) / (refEq > 0 ? refEq : 1.0)
+        let isRef = (reference?.id == chemical.id)
+        let refEq = parseDecimal(reference?.equivalents ?? "") ?? 1.0
+        let baseAmount = (parseDecimal(reference?.amount ?? "") ?? 0.0) / (refEq > 0 ? refEq : 1.0)
         let n = parseDecimal(chemical.amount); let m = parseDecimal(chemical.mass); let V = parseDecimal(chemical.volume); let eq = parseDecimal(chemical.equivalents)
         var trigGlobal = false
         /// Aus der Stoffmenge: Masse und Volumen des Reagenzes
