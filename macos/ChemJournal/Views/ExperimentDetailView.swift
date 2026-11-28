@@ -7,7 +7,8 @@ struct DetailView: View {
     @FocusState private var focusedHeader: Int?
 
     private var hasYields: Bool { experiment.stages.contains { !$0.yieldProducts.isEmpty } }
-    private var contentNeededWidth: CGFloat { max(hasYields ? 960 : 0, experiment.stages.contains(where: \.showsStorageColumn) ? 1040 : 925) }
+    @AppStorage("reagents.storageWidth") private var storageWidth = 100.0
+    private var contentNeededWidth: CGFloat { max(hasYields ? 960 : 0, experiment.stages.contains(where: \.showsStorageColumn) ? 1040 + storageWidth - 80 : 925) }
 
     var body: some View {
         GeometryReader { scrollGeo in

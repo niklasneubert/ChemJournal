@@ -22,9 +22,12 @@ struct ChemJournalApp: App {
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
                     // Ausstehende (verzögerte) Speicherung nicht verlieren
                     store.saveBeforeTermination()
+                    WebAppController.shared.refreshJournalIfConnected()
                 }
+                .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in store.checkMonthlyBackup() }
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                     // iCloud: Änderungen eines anderen Macs sofort übernehmen
+                    store.checkMonthlyBackup()
                     Task { await store.checkForExternalChanges() }
                 }
         }
@@ -53,6 +56,9 @@ struct ChemJournalApp: App {
                 Divider()
                 Button("Als PDF exportieren...") { NotificationCenter.default.post(name: .exportPDF, object: nil) }
                     .keyboardShortcut("p", modifiers: .command)
+                Button("Mehrere Ansätze als PDF exportieren …") {
+                    NotificationCenter.default.post(name: .selectPDFExperiments, object: nil)
+                }
                 Button("Ansatz importieren (.chemjournal)...") { NotificationCenter.default.post(name: .importChemjournal, object: nil) }
                     .keyboardShortcut("i", modifiers: [.command, .shift])
             }

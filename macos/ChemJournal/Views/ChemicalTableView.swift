@@ -11,6 +11,7 @@ struct ChemicalTableView: View {
     @Namespace private var tableSpace
     @State private var rowCenters: [UUID: CGFloat] = [:]
     @GestureState private var dropTarget: UUID?
+    @AppStorage("reagents.storageWidth") private var storageWidth = 100.0
     @State private var nameWidth: CGFloat = 160
     @State private var showScaleModal = false
     @State private var scaleFactorText = "1.0"
@@ -50,7 +51,12 @@ struct ChemicalTableView: View {
                         Text("Name").fontWeight(.bold).frame(maxWidth: .infinity, alignment: .leading)
                         ColumnResizeHandle(width: $nameWidth)
                     }.frame(width: nameWidth)
-                    if showsStorage { columnHeader("Lager", minWidth: 80) }
+                    if showsStorage {
+                        HStack(spacing: 0) {
+                            Text("Lager").fontWeight(.bold).frame(maxWidth: .infinity, alignment: .leading)
+                            ColumnResizeHandle(width: Binding(get: { CGFloat(storageWidth) }, set: { storageWidth = Double($0) }))
+                        }.frame(width: storageWidth)
+                    }
                     // Gleiche Mindestbreiten wie die Felder darunter – sonst rücken die Köpfe einer leeren Tabelle zusammen
                     columnHeader("eq", minWidth: 40); columnHeader("CAS", minWidth: 70); columnHeader("M (g/mol)", minWidth: 60)
                     columnHeader("d (g/cm3)", minWidth: 60)
@@ -64,7 +70,7 @@ struct ChemicalTableView: View {
                 Divider()
                 ForEach(chemicals) { chem in
                     ChemicalRowView(chemical: $chemicals.element(chem), reference: reference,
-                                    showsStorage: showsStorage, nameWidth: $nameWidth,
+                                    showsStorage: showsStorage, storageWidth: storageWidth, nameWidth: $nameWidth,
                                     units: .init(amount: QuantityKind.amount.unit(amountUnit), volume: QuantityKind.volume.unit(volumeUnit),
                                                  mass: QuantityKind.mass.unit(massUnit)),
                                     onUpdate: triggerGlobalUpdate,
@@ -201,7 +207,7 @@ private struct ReagentCenterKey: PreferenceKey {
 
 // MARK: - Tabellenzeile
 struct ChemicalRowView<Handle: View>: View {
-    @Binding var chemical: ChemicalData; let reference: ChemicalData?; let showsStorage: Bool; @Binding var nameWidth: CGFloat; var units = QuantityUnitSet.base; var onUpdate: () -> Void; var onDelete: () -> Void
+    @Binding var chemical: ChemicalData; let reference: ChemicalData?; let showsStorage: Bool; let storageWidth: CGFloat; @Binding var nameWidth: CGFloat; var units = QuantityUnitSet.base; var onUpdate: () -> Void; var onDelete: () -> Void
     let reorderHandle: Handle
     enum Field { case name, eq, cas, molarMass, density, purity, amount, volume, mass }
     @FocusState private var focusedField: Field?; @State private var tempName: String = ""
@@ -218,7 +224,7 @@ struct ChemicalRowView<Handle: View>: View {
                 // Ansatz wechselt (das Feld verliert dann nicht erst den Fokus). Formatiert wird beim Verlassen des Feldes.
                 .onChange(of: tempName) { _, v in if focusedField == .name, chemical.name != v { chemical.name = v } }
             if showsStorage {
-                TextField("Lager", text: $chemical.storageLocation).textFieldStyle(.roundedBorder).frame(minWidth: 80)
+                InventoryStorageField(chemical: $chemical).frame(width: storageWidth)
             }
             TextField("eq", text: $chemical.equivalents).focused($focusedField, equals: .eq).textFieldStyle(.roundedBorder).frame(minWidth: 40).onChange(of: chemical.equivalents) { _, _ in calculate(source: .eq) }
             TextField("CAS", text: $chemical.cas).focused($focusedField, equals: .cas).textFieldStyle(.roundedBorder).frame(minWidth: 70)
@@ -245,6 +251,10 @@ struct ChemicalRowView<Handle: View>: View {
 
     /// CAS geändert: gespeicherte Werte oder PubChem-Suche im Hintergrund, danach neu rechnen.
     private func casChanged(_ cas: String) {
+        if let previous = chemical.storageCAS, previous != CASNumber.normalized(cas) {
+            chemical.storageLocation = ""
+            chemical.storageCAS = nil
+        }
         let binding = $chemical
         CASAutofill.casChanged(cas, current: { (binding.wrappedValue.cas, Self.values(binding.wrappedValue)) }, status: $casStatus) { molarMass, density in
             if let molarMass, binding.wrappedValue.molarMass != molarMass { binding.wrappedValue.molarMass = molarMass; calculate(source: .molarMass, forceCalc: true) }

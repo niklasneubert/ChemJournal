@@ -397,3 +397,24 @@ struct HTMLGenerator {
     mjx-container svg { max-width: 100%; height: auto; }
     """
 }
+
+extension PDFManager {
+    /// Use each experiment's regular PDF, including its project, page breaks and footer.
+    func combinedPDF(_ items: [PDFExportItem]) async throws -> Data {
+        let combined = PDFDocument()
+        for item in items {
+            let html = HTMLGenerator.generate(for: [item.experiment], projectName: item.project)
+            let footer = item.project.isEmpty ? item.experiment.title : item.project
+            let data: Data? = await withCheckedContinuation { continuation in
+                generatePDF(from: html, footer: footer) { continuation.resume(returning: $0) }
+            }
+            guard let data, let part = PDFDocument(data: data), part.pageCount > 0 else { throw CocoaError(.fileReadCorruptFile) }
+            for i in 0..<part.pageCount {
+                guard let page = part.page(at: i) else { throw CocoaError(.fileReadCorruptFile) }
+                combined.insert(page, at: combined.pageCount)
+            }
+        }
+        guard combined.pageCount > 0, let result = combined.dataRepresentation() else { throw CocoaError(.fileWriteUnknown) }
+        return result
+    }
+}

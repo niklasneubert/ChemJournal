@@ -1801,16 +1801,6 @@
         }
       }
     },
-    "NMR-Vorhersage": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "NMR prediction"
-          }
-        }
-      }
-    },
     "Potenz (^)": {
       "localizations": {
         "en": {
@@ -2027,16 +2017,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Web Apps"
-          }
-        }
-      }
-    },
-    "Web-Apps öffnest du über den Globus in der Symbolleiste: NMR-Vorhersage (nmrdb.org), SciFinder und der hier gewählte KI-Assistent. Jede öffnet sich als Tab im ChemJournal-Fenster; einen Tab ziehst du wie in Safari heraus, um ihn als eigenes Fenster zu nutzen. Anmeldungen bleiben gespeichert. Der KI-Chat schickt deine Fragen an den Agenten, der mit der App des Assistenten auf deinem Mac installiert ist (Claude Code, Codex bzw. Antigravity) – mit deiner Anmeldung, ohne API-Schlüssel und ohne Zugriff auf deine Dateien. Ist er nicht installiert, öffnet sich die Webseite.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Open web apps from the globe in the toolbar: NMR prediction (nmrdb.org), SciFinder and the AI assistant chosen here. Each opens as a tab in the ChemJournal window; drag a tab out like in Safari to use it as a separate window. Sign-ins are kept. The AI chat sends your questions to the agent installed with the assistant's app on your Mac (Claude Code, Codex or Antigravity) – with your sign-in, without an API key and without access to your files. If it is not installed, the website opens."
           }
         }
       }
@@ -6532,6 +6512,436 @@
           "stringUnit": {
             "state": "translated",
             "value": ", %lld points up to %@ %@"
+          }
+        }
+      }
+    },
+    "Ansatztitel": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Experiment title"
+          }
+        }
+      }
+    },
+    "Sternmarkierung": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Star"
+          }
+        }
+      }
+    },
+    "Stufentitel": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stage title"
+          }
+        }
+      }
+    },
+    "Zusammenfassung der Stufe": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stage summary"
+          }
+        }
+      }
+    },
+    "Felder für die Kopie auswählen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose fields to copy"
+          }
+        }
+      }
+    },
+    "Farbe ändern …": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change color…"
+          }
+        }
+      }
+    },
+    "Standardfarbe verwenden": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use default color"
+          }
+        }
+      }
+    },
+    "Übernehmen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apply"
+          }
+        }
+      }
+    },
+    "Mehrere Ansätze als PDF exportieren …": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export multiple experiments as PDF…"
+          }
+        }
+      }
+    },
+    "Ansätze für gemeinsame PDF auswählen …": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select experiments for a combined PDF…"
+          }
+        }
+      }
+    },
+    "Gemeinsame PDF": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Combined PDF"
+          }
+        }
+      }
+    },
+    "Klicke die Ansätze in der gewünschten Reihenfolge an. Die Zahl zeigt ihre Position in der PDF.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select experiments in the order you want. The number shows their position in the PDF."
+          }
+        }
+      }
+    },
+    "Markierte Ansätze übernehmen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use starred experiments"
+          }
+        }
+      }
+    },
+    "Exportieren …": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export…"
+          }
+        }
+      }
+    },
+    "Dein Gespräch wird auf diesem Mac gespeichert. Beim nächsten Öffnen kannst du hier weiterfragen.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your conversation is saved on this Mac. Reopen the chat to continue where you left off."
+          }
+        }
+      }
+    },
+    "Journaltexte werden für diesen Chat mit %@ geteilt.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your journal text is shared with %@ for this chat."
+          }
+        }
+      }
+    },
+    "Chemikaliendatenbank": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chemical inventory"
+          }
+        }
+      }
+    },
+    "Chemikaliendatenbank hinterlegen …": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link chemical inventory…"
+          }
+        }
+      }
+    },
+    "Chemikaliendatenbank bearbeiten …": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit chemical inventory…"
+          }
+        }
+      }
+    },
+    "Datei auswählen …": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose file…"
+          }
+        }
+      }
+    },
+    "Tabellenblatt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Worksheet"
+          }
+        }
+      }
+    },
+    "Kopfzeile": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Header row"
+          }
+        }
+      }
+    },
+    "Zeilennummer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Row number"
+          }
+        }
+      }
+    },
+    "CAS-Spalte": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CAS column"
+          }
+        }
+      }
+    },
+    "Lager-Spalte": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Storage column"
+          }
+        }
+      }
+    },
+    "Spalte auswählen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select column"
+          }
+        }
+      }
+    },
+    "Verknüpfung lösen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlink file"
+          }
+        }
+      }
+    },
+    "Verknüpfen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link file"
+          }
+        }
+      }
+    },
+    "Lagerorte aus der Chemikaliendatenbank": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Storage locations from the project inventory"
+          }
+        }
+      }
+    },
+    "Lagerort auswählen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose storage location"
+          }
+        }
+      }
+    },
+    "Kein Lagerort für diese CAS-Nummer gefunden.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No storage location found for this CAS number."
+          }
+        }
+      }
+    },
+    "ChemJournal liest diese Datei bei Änderungen erneut. Bereits eingetragene Lagerorte bleiben im Ansatz gespeichert.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ChemJournal rereads this file when it changes. Storage locations already entered are saved with the experiment."
+          }
+        }
+      }
+    },
+    "Die Tabelle konnte nicht gelesen werden. Wähle eine Excel-Datei (.xlsx), CSV oder TSV.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not read this table. Choose an Excel (.xlsx), CSV or TSV file."
+          }
+        }
+      }
+    },
+    "Das Tabellenblatt wurde nicht gefunden. Wähle das Blatt in den Projekteinstellungen erneut aus.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Worksheet not found. Choose a worksheet in the project inventory settings."
+          }
+        }
+      }
+    },
+    "CAS- oder Lager-Spalte nicht gefunden. Prüfe die Spaltenzuordnung des Projekts.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The CAS or storage column could not be found. Check the project’s column mapping."
+          }
+        }
+      }
+    },
+    "In diesen Spalten wurden keine gültigen CAS-Nummern mit Lagerort gefunden.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No valid CAS numbers with storage locations were found in these columns."
+          }
+        }
+      }
+    },
+    "NMR-Simulation": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NMR simulation"
+          }
+        }
+      }
+    },
+    "NMR-Simulation, SciFinder und der hier gewählte KI-Assistent haben eigene Knöpfe in der Symbolleiste. Jede öffnet sich als Tab im ChemJournal-Fenster; einen Tab ziehst du wie in Safari heraus, um ihn als eigenes Fenster zu nutzen. Anmeldungen bleiben gespeichert. Der KI-Chat schickt deine Fragen an den Agenten, der mit der App des Assistenten auf deinem Mac installiert ist (Claude Code, Codex bzw. Antigravity) – mit deiner Anmeldung, ohne API-Schlüssel und ohne Zugriff auf deine Dateien. Ist er nicht installiert, öffnet sich die Webseite.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NMR simulation, SciFinder and your selected AI assistant each have a toolbar button. Each opens as a tab in the ChemJournal window; drag a tab out like in Safari to use it as a separate window. Sign-ins are kept. The AI chat sends your questions to the agent installed with the assistant's app on your Mac (Claude Code, Codex or Antigravity) – with your sign-in, without an API key and without access to your files. If it is not installed, the website opens."
+          }
+        }
+      }
+    },
+    "NMR-Simulation, SciFinder und der hier gewählte KI-Assistent haben eigene Knöpfe in der Symbolleiste. Jede öffnet sich als Tab im ChemJournal-Fenster; einen Tab ziehst du wie in Safari heraus, um ihn als eigenes Fenster zu nutzen. Anmeldungen bleiben gespeichert. Der KI-Chat schickt deine Fragen an den Agenten, der mit der App des Assistenten auf deinem Mac installiert ist (Claude Code, Codex bzw. Antigravity) und stellt ihm die Texte und Messwerte deines Journals als Kontext bereit. Dein Gespräch bleibt beim nächsten Öffnen erhalten. Ist er nicht installiert, öffnet sich die Webseite.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NMR simulation, SciFinder and your selected AI assistant each have a toolbar button. Drag a tab out to open a separate window. Sign-ins are saved. The built-in chat uses your local agent (Claude Code, Codex or Antigravity) and shares journal text and measurements with it. Reopen the chat to continue the conversation. The website opens if the agent is unavailable."
+          }
+        }
+      }
+    },
+    "Tagesbackups bleiben 30 Tage. Eine zusätzliche Monatssicherung bleibt auch bei längeren Pausen erhalten. Erst nach erfolgreicher Prüfung einer neueren Monatssicherung wird die ältere entfernt.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Daily backups are kept for 30 days. An additional monthly backup survives long breaks. An older monthly backup is removed only after a newer one has been verified."
+          }
+        }
+      }
+    },
+    "Monatsbackup": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Monthly backup"
+          }
+        }
+      }
+    },
+    "Aufgeklappt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expanded"
+          }
+        }
+      }
+    },
+    "Eingeklappt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Collapsed"
           }
         }
       }

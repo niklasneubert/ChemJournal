@@ -282,6 +282,27 @@ struct JournalHistoryTests {
         #expect(!daily.contains("ChemJournal-\(JournalHistory.dayString(start + 13 * 86_400)).json"))
     }
 
+    @Test func monthlyBackupSurvivesInactivityAndFailedReplacement() throws {
+        let dir = try tempDirectory()
+        let history = makeHistory(dir)
+        let journal = dir.appending(path: "source.json")
+        let start = Date(timeIntervalSince1970: 1705320000)
+        let initial = try JSONEncoder().encode([Project(title: "Vor der Pause")])
+        try initial.write(to: journal)
+        let first = try #require(history.monthlyBackup(of: journal, now: start))
+        #expect(history.monthlyBackup(of: journal, now: start + 86400) == nil)
+        let later = start + 220 * 86400
+        try Data("invalid".utf8).write(to: journal)
+        #expect(history.monthlyBackup(of: journal, now: later) == nil)
+        #expect(try Data(contentsOf: first) == initial)
+        let resumed = try JSONEncoder().encode([Project(title: "Nach der Pause")])
+        try resumed.write(to: journal)
+        let replacement = try #require(history.monthlyBackup(of: journal, now: later))
+        #expect(try Data(contentsOf: replacement) == resumed)
+        #expect(!FileManager.default.fileExists(atPath: first.path))
+        #expect(history.backups().count == 1)
+    }
+
     @Test("Speichern legt Versionen und das tägliche Backup automatisch an")
     func persistenceCreatesHistory() async throws {
         let dir = try tempDirectory()
@@ -292,7 +313,7 @@ struct JournalHistoryTests {
 
         var changed = e; changed.title = "Neu"
         persistence.saveAndWait([Project(title: "P", experiments: [changed])])   // Datei existiert jetzt → Backup
-        #expect(await persistence.backups().count == 1)
+        #expect(await persistence.backups().count == 2)
     }
 }
 

@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import Observation
 import SwiftUI
 import WebKit
 
@@ -72,7 +73,7 @@ struct WebApp: Identifiable, Hashable {
 
     var image: Image { symbol.hasPrefix("method.") ? Image(symbol) : Image(systemName: symbol) }
 
-    static let nmrPredictor = WebApp(id: "nmrdb", title: "NMR-Vorhersage", subtitle: "nmrdb.org",
+    static let nmrPredictor = WebApp(id: "nmrdb", title: String(localized: "NMR-Simulation"), subtitle: "nmrdb.org",
                                      url: URL(string: "https://www.nmrdb.org/new_predictor/index.shtml?v=v2.173.0")!, symbol: "method.nmr")
     static let sciFinder = WebApp(id: "scifinder", title: "SciFinder", subtitle: "scifinder-n.cas.org",
                                   url: URL(string: "https://scifinder-n.cas.org")!, symbol: "text.magnifyingglass")
@@ -91,6 +92,44 @@ struct WebApp: Identifiable, Hashable {
 final class WebAppController {
     static let shared = WebAppController()
 
+    private weak var journalStore: JournalStore?
+    private var refreshTask: Task<Void, Never>?
+
+    func connect(to store: JournalStore) {
+        guard journalStore !== store, store.isLoaded else { return }
+        journalStore = store
+        observeJournal(store)
+        // Respect the configured chat provider. A freshly installed app can connect on first opening its chat.
+        if UserDefaults.standard.string(forKey: AIAssistant.defaultsKey) != nil,
+           let agent = AIAssistant.current.chatAgent {
+            do { try AIJournalWorkspace(agent: agent).prepare(for: agent) }
+            catch { NSLog("ChemJournal KI-Projekt: %@", error.localizedDescription) }
+        }
+        refreshJournalIfConnected()
+    }
+
+    private func observeJournal(_ store: JournalStore) {
+        withObservationTracking { _ = store.projects } onChange: { [weak self, weak store] in
+            Task { @MainActor [weak self, weak store] in
+                guard let self, let store, self.journalStore === store else { return }
+                self.observeJournal(store)
+                self.refreshTask?.cancel()
+                self.refreshTask = Task {
+                    try? await Task.sleep(for: .milliseconds(650))
+                    if !Task.isCancelled { self.refreshJournalIfConnected() }
+                }
+            }
+        }
+    }
+
+    func refreshJournalIfConnected() {
+        guard let store = journalStore, store.isLoaded, let agent = AIAssistant.current.chatAgent else { return }
+        let workspace = AIJournalWorkspace(agent: agent)
+        guard FileManager.default.fileExists(atPath: workspace.directory.path) else { return }
+        do { _ = try workspace.refresh(store.projects) }
+        catch { NSLog("ChemJournal KI-Projekt: %@", error.localizedDescription) }
+    }
+
     private var themeObserver: NSObjectProtocol?
 
     private init() {
@@ -98,7 +137,13 @@ final class WebAppController {
         themeObserver = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated {
                 let all: [NSWindow] = Array(WebAppController.shared.windows.values) + Array(WebAppController.shared.extraWindows)
-                all.forEach { $0.applyChemJournalAppearance() }
+                for window in all {
+                    window.applyChemJournalAppearance()
+                    if let item = window.toolbar?.items.first(where: { $0.itemIdentifier.rawValue == "web-ai" }) {
+                        item.label = AIAssistant.current.title
+                        item.toolTip = item.label
+                    }
+                }
             }
         }
     }
@@ -129,11 +174,15 @@ final class WebAppController {
 
     private func openChat(assistant: AIAssistant, agent: AIAgent, from anchor: NSWindow?) {
         let key = "chat-\(agent.rawValue)"
-        if let existing = windows[key], existing.isVisible {
+        if let existing = windows[key] {
             existing.makeKeyAndOrderFront(nil)
             return
         }
-        let window = AIChatWindow(model: AIChatModel(agent: agent, assistant: assistant))
+        let window = AIChatWindow(model: AIChatModel(agent: agent, assistant: assistant) { [weak self] in
+            guard let store = self?.journalStore, store.isLoaded else { throw CocoaError(.fileReadUnknown) }
+            return store.projects
+        })
+        refreshJournalIfConnected()
         windows[key] = window
         window.onClose = { [weak self] in self?.windows[key] = nil }
         attachAsTab(window, to: anchor)
@@ -249,11 +298,10 @@ final class WebAppWindow: NSWindow, NSWindowDelegate, NSToolbarDelegate {
     private static let navigation = NSToolbarItem.Identifier("navigation")
     private static let reload = NSToolbarItem.Identifier("reload")
     private static let address = NSToolbarItem.Identifier("address")
-    private static let apps = NSToolbarItem.Identifier("apps")
     private static let safari = NSToolbarItem.Identifier("safari")
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [Self.navigation, Self.reload, .flexibleSpace, Self.address, .flexibleSpace, Self.apps, Self.safari]
+        [Self.navigation, Self.reload, .flexibleSpace, Self.address, .flexibleSpace] + WebAppButtons.identifiers + [Self.safari]
     }
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] { toolbarDefaultItemIdentifiers(toolbar) }
 
@@ -262,6 +310,7 @@ final class WebAppWindow: NSWindow, NSWindowDelegate, NSToolbarDelegate {
     private var addressField: NSTextField?
 
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
+        if let item = WebAppButtons.item(for: id) { return item }
         switch id {
         case Self.navigation:
             let group = NSToolbarItemGroup(itemIdentifier: id,
@@ -296,14 +345,6 @@ final class WebAppWindow: NSWindow, NSWindowDelegate, NSToolbarDelegate {
             item.view = field
             item.label = String(localized: "Adresse")
             refreshToolbar()
-            return item
-        case Self.apps:
-            let item = NSMenuToolbarItem(itemIdentifier: id)
-            item.image = NSImage(systemSymbolName: "globe", accessibilityDescription: String(localized: "Web-Apps"))
-            item.label = String(localized: "Web-Apps")
-            item.toolTip = String(localized: "Weitere Web-App öffnen")
-            item.menu = WebAppMenu.make(anchor: self)
-            item.showsIndicator = true
             return item
         case Self.safari:
             let item = NSToolbarItem(itemIdentifier: id)
@@ -340,57 +381,47 @@ final class WebAppWindow: NSWindow, NSWindowDelegate, NSToolbarDelegate {
     @objc private func openInBrowser() { if let url = model.url ?? Optional(model.app.url) { NSWorkspace.shared.open(url) } }
 }
 
-/// Menü mit allen Web-Apps (Symbolleiste von ChemJournal und der Web-App-Fenster).
 @MainActor
-enum WebAppMenu {
-    static func make(anchor: NSWindow?) -> NSMenu {
-        let menu = NSMenu()
-        let target = MenuTarget.shared
-        for app in WebApp.all {
-            let item = NSMenuItem(title: app.title, action: #selector(MenuTarget.open(_:)), keyEquivalent: "")
-            item.target = target
-            item.representedObject = app.id
-            item.image = app.symbol.hasPrefix("method.") ? NSImage(named: app.symbol) : NSImage(systemSymbolName: app.symbol, accessibilityDescription: nil)
-            item.image?.isTemplate = true
-            menu.addItem(item)
-        }
-        // Liste aktuell halten (KI-Assistent kann in den Einstellungen wechseln)
-        menu.delegate = target
-        return menu
+final class WebAppButtons: NSObject {
+    static let shared = WebAppButtons()
+    static var identifiers: [NSToolbarItem.Identifier] { WebApp.all.map { .init("web-" + $0.id) } }
+
+    static func item(for id: NSToolbarItem.Identifier) -> NSToolbarItem? {
+        guard let app = WebApp.all.first(where: { "web-" + $0.id == id.rawValue }) else { return nil }
+        let item = NSToolbarItem(itemIdentifier: id)
+        item.label = app.title
+        item.toolTip = app.title
+        item.image = app.symbol.hasPrefix("method.") ? NSImage(named: app.symbol) : NSImage(systemSymbolName: app.symbol, accessibilityDescription: app.title)
+        item.target = shared
+        item.action = #selector(open(_:))
+        item.isBordered = true
+        return item
     }
 
-    final class MenuTarget: NSObject, NSMenuDelegate {
-        static let shared = MenuTarget()
-        @objc func open(_ sender: NSMenuItem) {
-            guard let id = sender.representedObject as? String, let app = WebApp.all.first(where: { $0.id == id }) else { return }
-            MainActor.assumeIsolated { WebAppController.shared.open(app, from: NSApp.keyWindow) }
-        }
-        func menuNeedsUpdate(_ menu: NSMenu) {
-            MainActor.assumeIsolated {
-                if let ai = menu.items.first(where: { ($0.representedObject as? String) == "ai" }) { ai.title = AIAssistant.current.title }
-            }
+    @objc private func open(_ sender: NSToolbarItem) {
+        if let app = WebApp.all.first(where: { "web-" + $0.id == sender.itemIdentifier.rawValue }) {
+            WebAppController.shared.open(app, from: NSApp.keyWindow)
         }
     }
 }
 
-/// Knopf in der Symbolleiste des ChemJournal-Fensters.
-struct WebAppsToolbarMenu: View {
-    @AppStorage(AIAssistant.defaultsKey) private var assistantRaw = AIAssistant.claude.rawValue
+struct WebAppToolbarButtons: ToolbarContent {
+    @AppStorage(AIAssistant.defaultsKey) private var assistant = AIAssistant.claude.rawValue
 
-    var body: some View {
-        Menu {
-            ForEach(WebApp.all) { app in
-                Button { WebAppController.shared.open(app, from: NSApp.keyWindow) } label: {
-                    Label { Text(verbatim: app.title) } icon: { app.image }
-                }
+    var body: some ToolbarContent {
+        ToolbarItem(placement: .navigation) { button(.nmrPredictor) }
+        ToolbarItem(placement: .navigation) { button(.sciFinder) }
+        ToolbarItem(placement: .navigation) { button(.assistant(AIAssistant(rawValue: assistant) ?? .claude)) }
+    }
+
+    private func button(_ app: WebApp) -> some View {
+        Button { WebAppController.shared.open(app, from: NSApp.keyWindow) } label: {
+            Label { Text(verbatim: app.title) } icon: {
+                if app.symbol.hasPrefix("method.") {
+                    app.image.resizable().scaledToFit().frame(width: 18, height: 18)
+                } else { app.image }
             }
-            Divider()
-            SettingsLink { Label("KI-Assistent wählen …", systemImage: "gearshape") }
-        } label: {
-            Label("Web-Apps", systemImage: "globe")
-        }
-        .help("Web-App in einem neuen Tab öffnen – Tabs lassen sich wie in Safari als eigenes Fenster herausziehen")
-        .id(assistantRaw)
+        }.help(app.title)
     }
 }
 

@@ -33,7 +33,7 @@ final class AIChatWindow: NSWindow, NSWindowDelegate, NSToolbarDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
-        model.stop()
+        model.close()
         onClose()
     }
 
@@ -46,15 +46,15 @@ final class AIChatWindow: NSWindow, NSWindowDelegate, NSToolbarDelegate {
     // MARK: Symbolleiste: Neues Gespräch, Web-Apps, Webseite
 
     private static let newChat = NSToolbarItem.Identifier("newChat")
-    private static let apps = NSToolbarItem.Identifier("apps")
     private static let website = NSToolbarItem.Identifier("website")
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [Self.newChat, .flexibleSpace, Self.apps, Self.website]
+        [Self.newChat, .flexibleSpace] + WebAppButtons.identifiers + [Self.website]
     }
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] { toolbarDefaultItemIdentifiers(toolbar) }
 
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
+        if let item = WebAppButtons.item(for: id) { return item }
         switch id {
         case Self.newChat:
             let item = NSToolbarItem(itemIdentifier: id)
@@ -64,14 +64,6 @@ final class AIChatWindow: NSWindow, NSWindowDelegate, NSToolbarDelegate {
             item.target = self
             item.action = #selector(startNewChat)
             item.isBordered = true
-            return item
-        case Self.apps:
-            let item = NSMenuToolbarItem(itemIdentifier: id)
-            item.image = NSImage(systemSymbolName: "globe", accessibilityDescription: String(localized: "Web-Apps"))
-            item.label = String(localized: "Web-Apps")
-            item.toolTip = String(localized: "Weitere Web-App in einem neuen Tab öffnen")
-            item.menu = WebAppMenu.make(anchor: self)
-            item.showsIndicator = true
             return item
         case Self.website:
             let item = NSToolbarItem(itemIdentifier: id)
@@ -108,10 +100,16 @@ struct AIChatView: View {
                 }
                 if model.messages.isEmpty { emptyState }
             }
+            if let error = model.storageError {
+                Text(error).foregroundStyle(.red).textSelection(.enabled)
+            }
+            Text("Journaltexte werden für diesen Chat mit \(model.agent.title) geteilt.")
+                .font(.caption).foregroundStyle(.secondary)
             composer
         }
         .background(Color(nsColor: .textBackgroundColor))
         .onAppear { inputFocused = true }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in model.close() }
     }
 
     private var emptyState: some View {
@@ -122,7 +120,7 @@ struct AIChatView: View {
             Text(verbatim: model.assistant.title)
                 .font(.title2.weight(.semibold))
             if model.agent.isInstalled {
-                Text("Deine Fragen gehen an \(model.agent.title) auf diesem Mac – mit deiner Anmeldung, ohne Zugriff auf deine Dateien oder dein Journal. Formeln und \\ce{…} werden wie im Journal gesetzt.")
+                Text("Dein Gespräch wird auf diesem Mac gespeichert. Beim nächsten Öffnen kannst du hier weiterfragen.")
                     .multilineTextAlignment(.center)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: 440)

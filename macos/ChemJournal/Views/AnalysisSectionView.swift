@@ -6,14 +6,14 @@ import UniformTypeIdentifiers
 /// eigenem Formular und verknüpften Dateien.
 struct AnalysisSectionView: View {
     @Binding var entries: [AnalysisEntry]
-    /// Eintrag, der gerade am Farbstreifen gezogen wird, und die Rahmen aller Karten (zum Umsortieren).
-    @State private var draggingID: UUID?
     @State private var cardFrames: [UUID: CGRect] = [:]
-    /// Waagerechter Versatz beim Ziehen: nach rechts = unterordnen, nach links = herauslösen.
-    @State private var dragOffsetX: CGFloat = 0
-    private static let indentThreshold: CGFloat = 40
+    @State private var drag: AnalysisCardDrag?
+    @State private var drop: AnalysisCardDrag.Drop?
+    @State private var horizontalSteps = 0
+    @State private var pointer = AnalysisDragPointer()
 
     var body: some View {
+        let tree = AnalysisTree(entries)
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("Aufreinigung & Analytik").font(.headline)
@@ -36,28 +36,47 @@ struct AnalysisSectionView: View {
                 }
             }
             ForEach(entries) { entry in
-                if isVisible(entry) {
+                if tree.visible.contains(entry.id) {
                 AnalysisEntryCard(entry: $entries.element(entry),
                                   onDuplicate: { duplicate(entry.id) },
                                   onMove: { move(entry.id, by: $0) },
                                   onDelete: { delete(entry.id) },
-                                  canMoveUp: entries.first?.id != entry.id,
-                                  canMoveDown: entries.last?.id != entry.id,
-                                  isDragging: draggingID == entry.id,
-                                  dragOffsetX: draggingID == entry.id ? dragOffsetX : 0,
+                                  canMoveUp: tree.sibling(of: entry.id, offset: -1) != nil,
+                                  canMoveDown: tree.sibling(of: entry.id, offset: 1) != nil,
+                                  isDragging: drag?.id == entry.id,
                                   childCount: entries.filter { $0.parentID == entry.id }.count,
-                                  nestTargets: nestTargets(for: entry),
+                                  nestTargets: nestTargets(for: entry, tree: tree),
                                   onNest: { nest(entry.id, under: $0) },
                                   onUnnest: { unnest(entry.id) },
-                                  onReorderDrag: { y, dx in reorder(entry.id, pointerY: y, offsetX: dx) },
-                                  onReorderEnd: { dx in finishDrag(entry.id, offsetX: dx) })
-                    .padding(.leading, entry.parentID == nil ? 0 : 28)
+                                  onReorderDrag: { updateDrag(entry.id, value: $0, tree: tree) },
+                                  onReorderEnd: { finishDrag(entry.id, value: $0) },
+                                  onReorderCancel: { if drag?.id == entry.id { clearDrag() } })
+                    .overlay {
+                        if drop?.parent == entry.id {
+                            RoundedRectangle(cornerRadius: 8).strokeBorder(Color.accentColor, lineWidth: 2)
+                                .allowsHitTesting(false)
+                        }
+                    }
+                    .padding(.leading, CGFloat(min(tree.depth[entry.id] ?? 0, 12)) * AnalysisCardDrag.indent)
+                    .overlay(alignment: drop?.markerAtTop == true ? .topLeading : .bottomLeading) {
+                        if let drop, drop.marker == entry.id {
+                            Capsule().fill(Color.accentColor).frame(height: 3)
+                                .padding(.leading, CGFloat(min(drop.depth, 12)) * AnalysisCardDrag.indent)
+                                .offset(y: drop.markerAtTop ? -6 : 6)
+                                .allowsHitTesting(false)
+                        }
+                    }
                     .background(GeometryReader { geo in
                         Color.clear.preference(key: AnalysisCardFrameKey.self,
                                                value: [entry.id: geo.frame(in: .named(Self.space))])
                     })
-                    .zIndex(draggingID == entry.id ? 1 : 0)
                 }
+            }
+        }
+        .overlay(alignment: .topLeading) {
+            if let drag, let index = tree.index[drag.id] {
+                AnalysisDragLabel(pointer: pointer, entry: entries[index])
+                    .allowsHitTesting(false).accessibilityHidden(true)
             }
         }
         .coordinateSpace(name: Self.space)
@@ -93,118 +112,98 @@ struct AnalysisSectionView: View {
         var copy = entries[i]
         copy.id = UUID(); copy.createdAt = Date(); copy.files = copy.files.map { var f = $0; f.id = UUID(); return f }
         // Kopie eines übergeordneten Eintrags hinter seine untergeordneten Einträge (ohne diese mitzukopieren)
-        entries.insert(copy, at: blockRange(of: i, in: entries).upperBound)
+        entries.insert(copy, at: AnalysisTree(entries).range(at: i).upperBound)
         entries = AnalysisEntry.normalizedHierarchy(entries)
     }
 
     /// Löschen; untergeordnete Einträge bleiben als Einträge oberster Ebene erhalten.
     private func delete(_ id: UUID) {
         withAnimation(.easeOut(duration: 0.15)) {
-            for k in entries.indices where entries[k].parentID == id { entries[k].parentID = nil }
+            let parent = entries.first { $0.id == id }?.parentID
+            for k in entries.indices where entries[k].parentID == id { entries[k].parentID = parent }
             entries.removeAll { $0.id == id }
         }
     }
 
     // MARK: Unterordnen
 
-    private func isVisible(_ entry: AnalysisEntry) -> Bool {
-        guard let p = entry.parentID, let parent = entries.first(where: { $0.id == p }) else { return true }
-        return parent.isExpanded
-    }
-
-    /// Eintrag und seine untergeordneten Einträge (nur bei Einträgen oberster Ebene).
-    private func blockRange(of i: Int, in list: [AnalysisEntry]) -> Range<Int> {
-        var end = i + 1
-        if list[i].parentID == nil { while end < list.count, list[end].parentID == list[i].id { end += 1 } }
-        return i..<end
-    }
-
-    /// Mögliche übergeordnete Einträge: alle anderen Einträge oberster Ebene (nicht für Einträge mit eigenen Untereinträgen).
-    private func nestTargets(for entry: AnalysisEntry) -> [(id: UUID, title: String)] {
-        guard entry.parentID == nil, !entries.contains(where: { $0.parentID == entry.id }) else { return [] }
-        return entries.filter { $0.parentID == nil && $0.id != entry.id }.map { e in
-            let sample = e.sample.trimmingCharacters(in: .whitespaces)
-            return (e.id, sample.isEmpty ? e.heading : "\(e.heading) – \(sample)")
+    private func nestTargets(for entry: AnalysisEntry, tree: AnalysisTree) -> [(id: UUID, title: String)] {
+        guard let index = tree.index[entry.id] else { return [] }
+        let subtree = tree.range(at: index)
+        return entries.enumerated().compactMap { i, target in
+            guard !subtree.contains(i), target.id != entry.parentID else { return nil }
+            let sample = target.sample.trimmingCharacters(in: .whitespaces)
+            return (target.id, sample.isEmpty ? target.heading : "\(target.heading) – \(sample)")
         }
     }
 
-    private func nest(_ id: UUID, under parentID: UUID) {
-        withAnimation(.easeOut(duration: 0.2)) {
-            guard let i = entries.firstIndex(where: { $0.id == id }) else { return }
-            var moving = entries.remove(at: i)
-            moving.parentID = parentID
-            guard let p = entries.firstIndex(where: { $0.id == parentID }) else { return }
-            entries.insert(moving, at: blockRange(of: p, in: entries).upperBound)
-            entries[entries.firstIndex(where: { $0.id == parentID })!].isExpanded = true
-            entries = AnalysisEntry.normalizedHierarchy(entries)
-        }
+    private func nest(_ id: UUID, under parent: UUID) {
+        withAnimation { entries = AnalysisTree(entries).placing(id, relativeTo: parent, position: .child) }
     }
 
-    /// Herauslösen: als Eintrag oberster Ebene hinter den Block des bisherigen übergeordneten Eintrags.
     private func unnest(_ id: UUID) {
-        withAnimation(.easeOut(duration: 0.2)) {
-            guard let i = entries.firstIndex(where: { $0.id == id }), let parentID = entries[i].parentID else { return }
-            var moving = entries.remove(at: i)
-            moving.parentID = nil
-            let insertAt = entries.firstIndex(where: { $0.id == parentID }).map { blockRange(of: $0, in: entries).upperBound } ?? i
-            entries.insert(moving, at: insertAt)
-            entries = AnalysisEntry.normalizedHierarchy(entries)
-        }
-    }
-
-    /// Ende des Ziehens: deutlich nach rechts gezogen = unter den Eintrag darüber, nach links = herauslösen.
-    private func finishDrag(_ id: UUID, offsetX: CGFloat) {
-        defer { withAnimation(.easeOut(duration: 0.15)) { draggingID = nil; dragOffsetX = 0 } }
-        guard let i = entries.firstIndex(where: { $0.id == id }) else { return }
-        if offsetX > Self.indentThreshold, entries[i].parentID == nil, !entries.contains(where: { $0.parentID == id }),
-           let parent = entries[..<i].last(where: { $0.parentID == nil }) {
-            nest(id, under: parent.id)
-        } else if offsetX < -Self.indentThreshold, entries[i].parentID != nil {
-            unnest(id)
-        }
+        let tree = AnalysisTree(entries)
+        guard let parent = tree.parents[id] else { return }
+        withAnimation { entries = tree.placing(id, relativeTo: parent, position: .after) }
     }
 
     static let space = "analysisSection"
 
-    /// Umsortieren per Ziehen am Farbstreifen: Die gezogene Karte wandert an die Stelle, über der der Zeiger steht.
-    /// Ein Eintrag oberster Ebene wandert mit seinen untergeordneten Einträgen; ein untergeordneter Eintrag gehört danach
-    /// zum nächsten Eintrag oberster Ebene darüber.
-    private func reorder(_ id: UUID, pointerY: CGFloat, offsetX: CGFloat) {
-        if draggingID != id { withAnimation(.easeOut(duration: 0.12)) { draggingID = id } }
-        dragOffsetX = offsetX
-        guard let from = entries.firstIndex(where: { $0.id == id }) else { return }
-        // Eingeklappte untergeordnete Einträge haben keinen Rahmen: Sie stehen an der Stelle ihres übergeordneten Eintrags
-        func midY(_ e: AnalysisEntry) -> CGFloat { cardFrames[e.id]?.midY ?? e.parentID.flatMap { cardFrames[$0]?.midY } ?? .infinity }
-        let block = blockRange(of: from, in: entries)
-        var rest = entries
-        let moving = Array(rest[block])
-        rest.removeSubrange(block)
-        var target = 0
-        if entries[from].parentID == nil {
-            // nur zwischen ganzen Blöcken einfügen
-            var k = 0
-            while k < rest.count {
-                let r = blockRange(of: k, in: rest)
-                if midY(rest[k]) < pointerY { target = r.upperBound }
-                k = r.upperBound
-            }
-        } else {
-            target = rest.filter { midY($0) < pointerY }.count
+    private func updateDrag(_ id: UUID, value: DragGesture.Value, tree: AnalysisTree) {
+        if drag?.id != id {
+            drag = AnalysisCardDrag(id: id, tree: tree, frames: cardFrames)
+            horizontalSteps = 0
         }
-        var result = rest
-        result.insert(contentsOf: moving, at: target)
-        if entries[from].parentID != nil {
-            result[target].parentID = result[..<target].last(where: { $0.parentID == nil })?.id
-        }
-        result = AnalysisEntry.normalizedHierarchy(result)
-        guard result.map(\.id) != entries.map(\.id) || result.map(\.parentID) != entries.map(\.parentID) else { return }
-        withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) { entries = result }
+        guard let drag else { return }
+        pointer.location = value.location
+        let steps = AnalysisCardDrag.steps(for: value.translation.width, previous: horizontalSteps)
+        let target = drag.destination(y: value.location.y, dy: value.translation.height, steps: steps)
+        if steps != horizontalSteps { horizontalSteps = steps }
+        if target != drop { drop = target }
+    }
+
+    private func finishDrag(_ id: UUID, value: DragGesture.Value) {
+        defer { clearDrag() }
+        guard let drag, drag.id == id else { return }
+        let steps = AnalysisCardDrag.steps(for: value.translation.width, previous: horizontalSteps)
+        let target = drag.destination(y: value.location.y, dy: value.translation.height, steps: steps)
+        let result = drag.applying(target, to: entries)
+        if result != entries { withAnimation(.easeOut(duration: 0.16)) { entries = result } }
+    }
+
+    private func clearDrag() {
+        drag = nil
+        drop = nil
+        horizontalSteps = 0
     }
 
     private func move(_ id: UUID, by offset: Int) {
-        guard let i = entries.firstIndex(where: { $0.id == id }), entries.indices.contains(i + offset) else { return }
-        entries.swapAt(i, i + offset)
-        entries = AnalysisEntry.normalizedHierarchy(entries)
+        let tree = AnalysisTree(entries)
+        guard let sibling = tree.sibling(of: id, offset: offset) else { return }
+        withAnimation { entries = tree.placing(id, relativeTo: sibling, position: offset > 0 ? .after : .before) }
+    }
+}
+
+/// Only the floating label redraws between changes of the drop target.
+@Observable private final class AnalysisDragPointer {
+    var location = CGPoint.zero
+}
+
+private struct AnalysisDragLabel: View {
+    let pointer: AnalysisDragPointer
+    let entry: AnalysisEntry
+
+    var body: some View {
+        HStack(spacing: 5) {
+            MethodIcon(method: entry.method)
+            Text(verbatim: entry.sample.isEmpty ? entry.heading : "\(entry.heading) · \(entry.sample)")
+                .lineLimit(1)
+        }
+        .font(.callout.weight(.medium))
+        .padding(.horizontal, 10).padding(.vertical, 5)
+        .background(.regularMaterial, in: Capsule())
+        .shadow(color: .black.opacity(0.15), radius: 3, y: 1)
+        .fixedSize().offset(x: pointer.location.x + 12, y: pointer.location.y + 8)
     }
 }
 
@@ -261,14 +260,14 @@ struct AnalysisEntryCard: View {
     var canMoveUp: Bool
     var canMoveDown: Bool
     var isDragging = false
-    var dragOffsetX: CGFloat = 0
     var childCount = 0
     var nestTargets: [(id: UUID, title: String)] = []
     var onNest: (UUID) -> Void = { _ in }
     var onUnnest: () -> Void = {}
-    /// Zeigerposition (y im Koordinatenraum der Analytik) und waagerechter Versatz beim Ziehen am Farbstreifen.
-    var onReorderDrag: (CGFloat, CGFloat) -> Void = { _, _ in }
-    var onReorderEnd: (CGFloat) -> Void = { _ in }
+    var onReorderDrag: (DragGesture.Value) -> Void = { _ in }
+    var onReorderEnd: (DragGesture.Value) -> Void = { _ in }
+    var onReorderCancel: () -> Void = {}
+    @GestureState private var handleActive = false
     @State private var isDropTarget = false
     @State private var isHoveringHandle = false
 
@@ -305,9 +304,7 @@ struct AnalysisEntryCard: View {
         .overlay(RoundedRectangle(cornerRadius: 8)
             .stroke(isDropTarget ? Color.accentColor : Color.gray.opacity(0.2), style: StrokeStyle(lineWidth: isDropTarget ? 2 : 1, dash: isDropTarget ? [6] : [])))
         .onDrop(of: [UTType.fileURL.identifier], isTargeted: $isDropTarget) { providers in linkDroppedFiles(providers) }
-        .scaleEffect(isDragging ? 1.01 : 1)
-        .offset(x: max(-30, min(30, dragOffsetX * 0.5)))
-        .shadow(color: .black.opacity(isDragging ? 0.18 : 0), radius: isDragging ? 10 : 0, y: isDragging ? 4 : 0)
+        .opacity(isDragging ? 0.72 : 1)
     }
 
     /// Farbstreifen (blau = Spektroskopie, grün = Aufreinigung) – zugleich Griff zum Verschieben der Karte.
@@ -326,14 +323,19 @@ struct AnalysisEntryCard: View {
             if !isDragging { (inside ? NSCursor.openHand : NSCursor.arrow).set() }
         }
         .gesture(DragGesture(minimumDistance: 2, coordinateSpace: .named(AnalysisSectionView.space))
+            .updating($handleActive) { _, active, _ in active = true }
             .onChanged { value in
                 NSCursor.closedHand.set()
-                onReorderDrag(value.location.y, value.translation.width)
+                onReorderDrag(value)
             }
             .onEnded { value in
-                onReorderEnd(value.translation.width)
+                onReorderEnd(value)
                 (isHoveringHandle ? NSCursor.openHand : NSCursor.arrow).set()
             })
+        .onChange(of: handleActive) { _, active in
+            if !active { onReorderCancel() }
+        }
+        .onDisappear { onReorderCancel() }
         .animation(.easeOut(duration: 0.12), value: active)
         .help("Gedrückt halten und ziehen, um die Reihenfolge zu ändern – nach rechts ziehen ordnet unter, nach links löst heraus")
         .accessibilityLabel("Eintrag verschieben")
@@ -371,7 +373,8 @@ struct AnalysisEntryCard: View {
                 Button("Nach unten") { onMove(1) }.disabled(!canMoveDown)
                 if entry.parentID != nil {
                     Button("Herauslösen", action: onUnnest)
-                } else if !nestTargets.isEmpty {
+                }
+                if !nestTargets.isEmpty {
                     Menu("Unterordnen unter") {
                         ForEach(nestTargets, id: \.id) { t in Button(t.title) { onNest(t.id) } }
                     }
@@ -409,7 +412,7 @@ struct AnalysisEntryCard: View {
                 } label: {
                     Text(filled == 0 ? "Weitere Angaben" : "Weitere Angaben (\(filled) ausgefüllt)")
                         .font(.subheadline)
-                }
+                }.disclosureGroupStyle(FullRowDisclosure())
             }
         }
     }

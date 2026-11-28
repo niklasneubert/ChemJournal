@@ -10,6 +10,9 @@ struct ContentView: View {
     @State private var selection: SidebarItem?
     @State private var searchText = ""
     @FocusState private var searchFieldFocused: Bool
+    private struct InventoryTarget: Identifiable { let id: UUID; let link: ProjectInventory? }
+    @State private var inventoryTarget: InventoryTarget?
+    @State private var pickingPDFs = false
     @State private var showExportDialog = false
     @State private var exportExperiments: [Experiment] = []
     @State private var exportProjectName: String = ""
@@ -156,6 +159,13 @@ struct ContentView: View {
                             return moveExperiment(experimentID: expID, toProjectID: project.id)
                         }
                         .contextMenu {
+                            Button {
+                                inventoryTarget = InventoryTarget(id: project.id, link: project.inventory)
+                            } label: {
+                                Label(project.inventory == nil ? "Chemikaliendatenbank hinterlegen …" : "Chemikaliendatenbank bearbeiten …",
+                                      systemImage: "tablecells")
+                            }
+                            Divider()
                             Button(role: .destructive, action: { deleteProject(id: project.id) }) { Label("Projekt löschen", systemImage: "trash") }
                         }
                     }
@@ -190,8 +200,8 @@ struct ContentView: View {
                     .help("Neues Projekt, neuer Ansatz oder Ansatz importieren")
                     filterMenu(tags: tags)
                     CalculatorToolbarButton()
-                    WebAppsToolbarMenu()
                 }
+                WebAppToolbarButtons()
             }
         } detail: {
             ZStack {
@@ -202,6 +212,7 @@ struct ContentView: View {
                     if let project = projects.first(where: { $0.experiments.contains(where: { $0.id == eid }) }),
                        let experiment = project.experiments.first(where: { $0.id == eid }) {
                         DetailView(experiment: $store.projects.element(project).experiments.element(experiment))
+                            .environment(\.inventoryLink, project.inventory)
                             .id(experiment.id)
                     }
                 case nil: Text("Wähle ein Projekt oder einen Ansatz aus, oder erstelle ein neues.").font(.title2).foregroundColor(.secondary)
@@ -213,10 +224,27 @@ struct ContentView: View {
                 }
             }
         }
-        .task { await store.loadIfNeeded() }
+        .task {
+            await store.loadIfNeeded()
+            if !JournalStore.isRunningTests { WebAppController.shared.connect(to: store) }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .newExperiment)) { _ in if appearsActive { addExperiment() } }
         .onReceive(NotificationCenter.default.publisher(for: .newProject)) { _ in if appearsActive { addProject() } }
         .onReceive(NotificationCenter.default.publisher(for: .saveJournal)) { _ in if appearsActive { store.saveNow() } }
+        .onReceive(NotificationCenter.default.publisher(for: .selectPDFExperiments)) { _ in
+            if appearsActive && !isExporting { pickingPDFs = true }
+        }
+        .sheet(item: $inventoryTarget) { target in
+            InventorySetupView(existing: target.link) { link in
+                if let i = projects.firstIndex(where: { $0.id == target.id }) { projects[i].inventory = link }
+            }
+        }
+        .sheet(isPresented: $pickingPDFs) {
+            PDFSelectionView(projects: projects) { selection in
+                pickingPDFs = false
+                DispatchQueue.main.async { exportSelectedPDF(selection) }
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .exportPDF)) { _ in if appearsActive { preparePDFExport() } }
         .onReceive(NotificationCenter.default.publisher(for: .importChemjournal)) { _ in if appearsActive { importExperimentFromFile() } }
         .onReceive(NotificationCenter.default.publisher(for: .filterByTag)) { note in
@@ -243,6 +271,7 @@ struct ContentView: View {
         .background(WindowSnapAccessor())
         .confirmationDialog("Wie möchtest du die Ansätze exportieren?", isPresented: $showExportDialog, titleVisibility: .visible) {
             Button("Als ein gemeinsames PDF") { executePDFExport(combined: true) }
+            Button("Ansätze für gemeinsame PDF auswählen …") { pickingPDFs = true }
             Button("Als getrennte Einzel-PDFs") { executePDFExport(combined: false) }
             Button("Abbrechen", role: .cancel) { }
         }
@@ -307,8 +336,9 @@ struct ContentView: View {
     }
 
     private func toggleTag(_ tag: String, on id: UUID) {
+        let color = JournalTag.color(for: tag, in: projects)
         updateExperiment(id) { exp in
-            if exp.hasTag(tag) { exp.removeTag(tag) } else { exp.addTag(tag) }
+            if exp.hasTag(tag) { exp.removeTag(tag) } else { exp.addTag(tag, color: color) }
         }
     }
 
@@ -381,8 +411,7 @@ struct ContentView: View {
     func duplicateExperiment(id: UUID) {
         guard let pIdx = projects.firstIndex(where: { $0.experiments.contains(where: { $0.id == id }) }),
               let exp = projects[pIdx].experiments.first(where: { $0.id == id }) else { return }
-        var copy = exp; copy.id = UUID(); copy.title = exp.title + String(localized: " (Kopie)"); copy.createdAt = Date(); copy.updatedAt = Date()
-        copy.stages = exp.stages.map { s in var ns = s; ns.id = UUID(); ns.createdAt = Date(); return ns }
+        let copy = exp.duplicate(fields: DuplicationField.selected())
         projects[pIdx].experiments.append(copy)
         selection = .experiment(copy.id)
     }
@@ -409,7 +438,24 @@ struct ContentView: View {
     }
 
     // MARK: - PDF Export
+    private func exportSelectedPDF(_ items: [PDFExportItem]) {
+        guard !items.isEmpty, !isExporting else { return }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.pdf]
+        panel.nameFieldStringValue = String(localized: "Laborjournal_Export") + ".pdf"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        isExporting = true
+        Task {
+            defer { isExporting = false }
+            do {
+                let data = try await PDFManager.shared.combinedPDF(items)
+                try data.write(to: url, options: .atomic)
+            } catch { showExportError = true }
+        }
+    }
+
     private func preparePDFExport() {
+        guard !isExporting else { return }
         switch selection {
         case .experiment(let eid):
             if let exp = projects.flatMap({ $0.experiments }).first(where: { $0.id == eid }) {

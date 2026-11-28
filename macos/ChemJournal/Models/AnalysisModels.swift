@@ -483,16 +483,12 @@ nonisolated struct AnalysisEntry: Identifiable, Hashable, Codable, Sendable {
         }
     }
 
-    /// Hält die Ordnung gültig: Ein untergeordneter Eintrag gehört immer zum nächsten Eintrag oberster Ebene davor.
-    /// Passt das nicht (übergeordneter Eintrag gelöscht oder verschoben), wird er wieder ein Eintrag oberster Ebene.
+    /// In display order, a parent must be one of the open ancestors.
     static func normalizedHierarchy(_ list: [AnalysisEntry]) -> [AnalysisEntry] {
-        var out = list
-        var lastTop: UUID?
-        for i in out.indices {
-            if let p = out[i].parentID, p != lastTop { out[i].parentID = nil }
-            if out[i].parentID == nil { lastTop = out[i].id }
-        }
-        return out
+        let tree = AnalysisTree(list)
+        var result = list
+        for i in result.indices { result[i].parentID = tree.parents[result[i].id] }
+        return result
     }
 
     func value(_ key: String) -> String { (values[key] ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }

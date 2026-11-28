@@ -26,6 +26,7 @@ private struct GeneralSettingsView: View {
     @AppStorage(CalculatorSeparator.defaultsKey) private var calculatorSeparator = CalculatorSeparator.point.rawValue
     @AppStorage(AIAssistant.defaultsKey) private var aiAssistant = AIAssistant.claude.rawValue
     @AppStorage(AIAssistant.opensChatKey) private var aiOpensChat = true
+    @State private var showCopyOptions = false
     @State private var confirmClearWebData = false
     @State private var webDataCleared = false
 
@@ -68,7 +69,7 @@ private struct GeneralSettingsView: View {
                         AIAgentRows(agent: agent)
                     }
                 }
-                Text("Web-Apps öffnest du über den Globus in der Symbolleiste: NMR-Vorhersage (nmrdb.org), SciFinder und der hier gewählte KI-Assistent. Jede öffnet sich als Tab im ChemJournal-Fenster; einen Tab ziehst du wie in Safari heraus, um ihn als eigenes Fenster zu nutzen. Anmeldungen bleiben gespeichert. Der KI-Chat schickt deine Fragen an den Agenten, der mit der App des Assistenten auf deinem Mac installiert ist (Claude Code, Codex bzw. Antigravity) – mit deiner Anmeldung, ohne API-Schlüssel und ohne Zugriff auf deine Dateien. Ist er nicht installiert, öffnet sich die Webseite.")
+                Text("NMR-Simulation, SciFinder und der hier gewählte KI-Assistent haben eigene Knöpfe in der Symbolleiste. Jede öffnet sich als Tab im ChemJournal-Fenster; einen Tab ziehst du wie in Safari heraus, um ihn als eigenes Fenster zu nutzen. Anmeldungen bleiben gespeichert. Der KI-Chat schickt deine Fragen an den Agenten, der mit der App des Assistenten auf deinem Mac installiert ist (Claude Code, Codex bzw. Antigravity) und stellt ihm die Texte und Messwerte deines Journals als Kontext bereit. Dein Gespräch bleibt beim nächsten Öffnen erhalten. Ist er nicht installiert, öffnet sich die Webseite.")
                     .font(.caption).foregroundStyle(.secondary)
                 HStack {
                     Spacer()
@@ -81,6 +82,11 @@ private struct GeneralSettingsView: View {
                 } message: {
                     Text("Danach musst du dich bei SciFinder, beim KI-Assistenten usw. neu anmelden. Dein Journal ist davon nicht betroffen.")
                 }
+            }
+            Section("Ansatz duplizieren") {
+                DisclosureGroup("Felder für die Kopie auswählen", isExpanded: $showCopyOptions) {
+                    ForEach(DuplicationField.allCases, id: \.self) { CopyFieldToggle(field: $0) }
+                }.disclosureGroupStyle(FullRowDisclosure())
             }
             Section("Taschenrechner") {
                 Picker("Dezimaltrennzeichen", selection: $calculatorSeparator) {
@@ -196,7 +202,7 @@ private struct StorageSettingsView: View {
 
             Section {
                 HStack {
-                    Text("Automatisch: ein Backup pro Tag (bleibt 30 Tage) und Versionen je Ansatz.")
+                    Text("Tagesbackups bleiben 30 Tage. Eine zusätzliche Monatssicherung bleibt auch bei längeren Pausen erhalten. Erst nach erfolgreicher Prüfung einer neueren Monatssicherung wird die ältere entfernt.")
                         .font(.caption).foregroundStyle(.secondary)
                     Spacer()
                     Button("Jetzt sichern") {
@@ -211,10 +217,11 @@ private struct StorageSettingsView: View {
                 if backups.isEmpty {
                     Text("Noch keine Backups – das erste entsteht bei der ersten Änderung heute.").foregroundStyle(.secondary)
                 } else {
-                    ForEach(backups.prefix(12)) { b in
+                    ForEach(backups) { b in
                         HStack {
                             Image(systemName: b.url.lastPathComponent.contains("manuell") ? "hand.raised" : "calendar")
                                 .foregroundStyle(.secondary).frame(width: 18)
+                            if b.url.lastPathComponent.hasPrefix("ChemJournal-Monat-") { Text("Monatsbackup").font(.caption) }
                             Text(b.date.appFormatted(date: .abbreviated, time: .shortened)).monospacedDigit()
                             Text(ByteCountFormatter.string(fromByteCount: b.size, countStyle: .file)).foregroundStyle(.secondary)
                             Spacer()
@@ -224,7 +231,7 @@ private struct StorageSettingsView: View {
                                 .buttonStyle(.link)
                         }
                     }
-                    if backups.count > 12 { Text("+ \(backups.count - 12) ältere").font(.caption).foregroundStyle(.secondary) }
+
                 }
             } header: {
                 Text("Backups")
@@ -474,4 +481,14 @@ private struct CASValueField: View {
             .onChange(of: value) { _, new in if !focused { text = new } }
             .help("Wert ändern – gilt danach als eigene Eingabe")
     }
+}
+
+private struct CopyFieldToggle: View {
+    let field: DuplicationField
+    @AppStorage private var included: Bool
+    init(field: DuplicationField) {
+        self.field = field
+        _included = AppStorage(wrappedValue: field.defaultValue, field.key)
+    }
+    var body: some View { Toggle(field.label, isOn: $included) }
 }

@@ -12,6 +12,7 @@ nonisolated struct ChemicalData: Identifiable, Hashable, Codable, Sendable {
     /// sind die abzumessende Menge des Reagenzes (m = n · M / Reinheit).
     var purity: String = ""
     var storageLocation = ""
+    var storageCAS: String?
     var isAdded = false
 
     /// Reinheit als Anteil (0 < p ≤ 1); leer oder ungültig = 1.
@@ -33,7 +34,7 @@ nonisolated struct ChemicalData: Identifiable, Hashable, Codable, Sendable {
         return m * purityFraction / M
     }
 
-    private enum CodingKeys: String, CodingKey { case id, name, equivalents, cas, molarMass, density, amount, volume, mass, purity, storageLocation, isAdded }
+    private enum CodingKeys: String, CodingKey { case id, name, equivalents, cas, molarMass, density, amount, volume, mass, purity, storageLocation, storageCAS, isAdded }
 }
 
 nonisolated extension ChemicalData {
@@ -46,6 +47,7 @@ nonisolated extension ChemicalData {
         density = try text(.density); amount = try text(.amount); volume = try text(.volume); mass = try text(.mass)
         purity = try text(.purity)
         storageLocation = try text(.storageLocation)
+        storageCAS = try c.decodeIfPresent(String.self, forKey: .storageCAS)
         isAdded = try c.decodeIfPresent(Bool.self, forKey: .isAdded) ?? false
     }
 }
@@ -67,6 +69,12 @@ nonisolated struct Stage: Identifiable, Hashable, Codable, Sendable {
     var referenceReagent: ChemicalData? {
         if let reagentReferenceID, let row = chemicals.first(where: { $0.id == reagentReferenceID }) { return row }
         return chemicals.first
+    }
+
+    mutating func clearReagents() {
+        chemicals = []
+        reagentReferenceID = nil
+        showsStorageColumn = false
     }
 
     /// Die bisherige Bezugschemikalie bleibt beim Umsortieren erhalten.
@@ -146,19 +154,53 @@ nonisolated struct Experiment: Identifiable, Hashable, Codable, Sendable {
     /// Eigene Tags zum Einordnen ("Photokatalyse", "Scale-up"). Ohne doppelte Einträge (Groß-/Kleinschreibung egal).
     var tags: [String] = []
 
-    private enum CodingKeys: String, CodingKey { case id, title, summary, stages, createdAt, updatedAt, isMarked, tags }
+    var tagColors: [String: Int] = [:]
+
+    func duplicate(fields: Set<DuplicationField>, now: Date = Date()) -> Experiment {
+        var copy = self
+        copy.id = UUID()
+        copy.title = fields.contains(.title) ? title + String(localized: " (Kopie)") : String(localized: "Neuer Ansatz")
+        if !fields.contains(.summary) { copy.summary = "" }
+        if !fields.contains(.marked) { copy.isMarked = false }
+        if !fields.contains(.tags) { copy.tags = []; copy.tagColors = [:] }
+        copy.createdAt = now
+        copy.updatedAt = now
+        for i in copy.stages.indices {
+            copy.stages[i].id = UUID()
+            copy.stages[i].createdAt = now
+            if !fields.contains(.stageTitle) { copy.stages[i].title = String(localized: "Stufe \(i + 1)") }
+            if !fields.contains(.source) { copy.stages[i].sourceURL = "" }
+            if !fields.contains(.stageSummary) { copy.stages[i].summary = "" }
+            if !fields.contains(.drawing) { copy.stages[i].reactionImageData = nil }
+            if !fields.contains(.reagents) {
+                copy.stages[i].clearReagents()
+                for j in copy.stages[i].yieldProducts.indices { copy.stages[i].yieldProducts[j].referenceChemicalID = nil }
+            }
+            if !fields.contains(.procedure) { copy.stages[i].procedure = "" }
+            if !fields.contains(.observation) { copy.stages[i].observation = "" }
+            if !fields.contains(.yield) { copy.stages[i].yieldProducts = [] }
+            if !fields.contains(.analyses) { copy.stages[i].analyses = [] }
+        }
+        return copy
+    }
+
+    private enum CodingKeys: String, CodingKey { case id, title, summary, stages, createdAt, updatedAt, isMarked, tags, tagColors }
 
     func hasTag(_ tag: String) -> Bool { tags.contains { JournalTag.same($0, tag) } }
 
     /// Fügt den Tag hinzu (bereinigt, ohne Dublette). `false`, wenn er leer ist oder schon da war.
     @discardableResult
-    mutating func addTag(_ raw: String) -> Bool {
+    mutating func addTag(_ raw: String, color: Int? = nil) -> Bool {
         guard let tag = JournalTag.clean(raw), !hasTag(tag) else { return false }
         tags.append(tag)
+        tagColors[JournalTag.colorKey(tag)] = color
         return true
     }
 
-    mutating func removeTag(_ tag: String) { tags.removeAll { JournalTag.same($0, tag) } }
+    mutating func removeTag(_ tag: String) {
+        tags.removeAll { JournalTag.same($0, tag) }
+        tagColors.removeValue(forKey: JournalTag.colorKey(tag))
+    }
 
     /// Volltextsuche über Titel, Beschreibung, Stufen und Chemikalien. `query` muss kleingeschrieben sein.
     func matches(_ query: String) -> Bool {
@@ -171,7 +213,13 @@ nonisolated struct Experiment: Identifiable, Hashable, Codable, Sendable {
     }
 }
 
-nonisolated struct Project: Identifiable, Hashable, Codable, Sendable { var id = UUID(); var title: String; var isExpanded: Bool = true; var experiments: [Experiment] = [] }
+nonisolated struct Project: Identifiable, Hashable, Codable, Sendable {
+    var id = UUID()
+    var title: String
+    var isExpanded = true
+    var experiments: [Experiment] = []
+    var inventory: ProjectInventory?
+}
 
 nonisolated extension Experiment {
     /// Liest auch Dateien älterer Versionen ohne Markierung und Tags. Die übrigen Felder bleiben Pflicht, damit eine
@@ -185,6 +233,7 @@ nonisolated extension Experiment {
         createdAt = try c.decode(Date.self, forKey: .createdAt)
         updatedAt = try c.decode(Date.self, forKey: .updatedAt)
         isMarked = try c.decodeIfPresent(Bool.self, forKey: .isMarked) ?? false
+        tagColors = try c.decodeIfPresent([String: Int].self, forKey: .tagColors) ?? [:]
         tags = try c.decodeIfPresent([String].self, forKey: .tags) ?? []
     }
 }
@@ -192,6 +241,28 @@ nonisolated extension Experiment {
 /// Regeln für Tag-Namen.
 nonisolated enum JournalTag {
     static let maxLength = 40
+    static func colorKey(_ tag: String) -> String {
+        tag.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).precomposedStringWithCanonicalMapping
+    }
+
+    static func color(for tag: String, in projects: [Project]) -> Int? {
+        let key = colorKey(tag)
+        for project in projects {
+            for experiment in project.experiments {
+                if let value = experiment.tagColors[key] { return value }
+            }
+        }
+        return nil
+    }
+
+    static func setColor(_ value: Int?, for tag: String, in projects: inout [Project]) {
+        let key = colorKey(tag)
+        for p in projects.indices {
+            for e in projects[p].experiments.indices where projects[p].experiments[e].hasTag(tag) {
+                projects[p].experiments[e].tagColors[key] = value
+            }
+        }
+    }
 
     /// Leerraum am Rand weg, innen zusammengefasst, ein führendes "#" entfernt; `nil`, wenn nichts übrig bleibt.
     static func clean(_ raw: String) -> String? {
@@ -216,6 +287,7 @@ nonisolated enum JournalTag {
     /// Benennt einen Tag in allen Ansätzen um. Gibt es den neuen Namen in einem Ansatz schon, werden beide zusammengelegt.
     static func rename(_ old: String, to raw: String, in projects: inout [Project]) {
         guard let new = clean(raw) else { return }
+        let mergedColor = color(for: new, in: projects) ?? color(for: old, in: projects)
         for p in projects.indices {
             for e in projects[p].experiments.indices where projects[p].experiments[e].hasTag(old) {
                 var exp = projects[p].experiments[e]
@@ -229,6 +301,7 @@ nonisolated enum JournalTag {
                 projects[p].experiments[e] = exp
             }
         }
+        if let mergedColor { setColor(mergedColor, for: new, in: &projects) }
     }
 
     /// Entfernt einen Tag aus allen Ansätzen.

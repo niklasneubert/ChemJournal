@@ -270,6 +270,8 @@ final class JournalStore {
 
     // MARK: Backups
 
+    func checkMonthlyBackup() { persistence?.checkMonthlyBackup() }
+
     func backups() async -> [BackupInfo] { await persistence?.backups() ?? [] }
 
     /// Speichert und legt sofort ein Backup an.
@@ -477,7 +479,12 @@ nonisolated final class JournalPersistence: @unchecked Sendable {
             return .empty
         }
         knownModificationDate = modificationDate()
-        if let p = decode(saveURL) { mainFileIsValid = true; history.seed(p); return .loaded(p) }
+        if let p = decode(saveURL) {
+            mainFileIsValid = true
+            history.monthlyBackup(of: saveURL, reviewExisting: true)
+            history.seed(p)
+            return .loaded(p)
+        }
         // Beschädigt: Original sichern, bevor irgendetwas überschrieben wird
         mainFileIsValid = false
         let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
@@ -532,6 +539,7 @@ nonisolated final class JournalPersistence: @unchecked Sendable {
         }
         do {
             try data.write(to: saveURL, options: .atomic)
+            history.monthlyBackup(of: saveURL)
             mainFileIsValid = true
             knownModificationDate = modificationDate()
         } catch {
@@ -560,6 +568,12 @@ nonisolated final class JournalPersistence: @unchecked Sendable {
     func loadSnapshot(_ info: VersionInfo) async -> VersionSnapshot? { await onQueue { self.history.loadSnapshot(info) } }
     func deletedExperiments(existing: Set<UUID>) async -> [VersionInfo] { await onQueue { self.history.deletedExperiments(existing: existing) } }
     func removeHistory(for id: UUID) async { await onQueue { self.history.removeHistory(for: id) } }
+    func checkMonthlyBackup() {
+        queue.async {
+            if self.mainFileIsValid { self.history.monthlyBackup(of: self.saveURL) }
+        }
+    }
+
     func backups() async -> [BackupInfo] { await onQueue { self.history.backups() } }
     func manualBackup() async -> URL? { await onQueue { self.history.manualBackup(of: self.saveURL) } }
     func safetyBackup() async -> URL? { await onQueue { self.history.safetyBackup(of: self.saveURL) } }

@@ -205,6 +205,34 @@ nonisolated final class JournalHistory: @unchecked Sendable {
         return backup(journalFile, to: target, now: now)
     }
 
+    @discardableResult
+    func monthlyBackup(of journalFile: URL, now: Date = Date(), reviewExisting: Bool = false) -> URL? {
+        let month = Self.dayString(now).prefix(7)
+        let target = backupsDirectory.appendingPathComponent("ChemJournal-Monat-\(month).json")
+        let fm = FileManager.default
+        let exists = fm.fileExists(atPath: target.path)
+        if exists && !reviewExisting { return nil }
+        let needsCopy = !exists || loadBackup(target) == nil
+        if needsCopy {
+            do {
+                let data = try Data(contentsOf: journalFile)
+                _ = try JSONDecoder().decode([Project].self, from: data)
+                try fm.createDirectory(at: backupsDirectory, withIntermediateDirectories: true)
+                try data.write(to: target, options: .atomic)
+                guard try Data(contentsOf: target) == data else { return nil }
+            } catch { return nil }
+        }
+        // Only retire earlier monthly snapshots after confirming the new one is readable.
+        for backup in backups() {
+            let name = backup.url.lastPathComponent
+            if name < target.lastPathComponent,
+               name.range(of: #"^ChemJournal-Monat-\d{4}-\d{2}\.json$"#, options: .regularExpression) != nil {
+                try? fm.removeItem(at: backup.url)
+            }
+        }
+        return needsCopy ? target : nil
+    }
+
     /// Sofort-Backup (Einstellungen › „Jetzt sichern“).
     @discardableResult
     func manualBackup(of journalFile: URL, now: Date = Date()) -> URL? {

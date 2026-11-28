@@ -5,6 +5,7 @@ extension Notification.Name {
     static let newExperiment = Notification.Name("NeuerAnsatz")
     static let newProject = Notification.Name("NeuesProjekt")
     static let saveJournal = Notification.Name("Speichern")
+    static let selectPDFExperiments = Notification.Name("SelectPDFExperiments")
     static let exportPDF = Notification.Name("ExportPDF")
     static let importChemjournal = Notification.Name("ImportChemjournal")
     static let importFromChemDraw = Notification.Name("ImportFromChemDraw")

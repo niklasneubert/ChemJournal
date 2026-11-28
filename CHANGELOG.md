@@ -2,6 +2,15 @@
 
 🇩🇪 [Deutsche Version](CHANGELOG.de.md)
 
+## 1.4.0 – 28 November 2026 (macOS)
+
+- Continue an AI conversation after reopening ChemJournal. Antigravity uses a dedicated ChemJournal project. The selected agent receives journal text and measurements as context. Linked files are referenced by name.
+- Select multiple experiments in the desired order and export them as one PDF. Right-click a tag to change its color, rename it or delete it.
+- Choose which fields to include when duplicating an experiment. Yield, observations and analysis are off by default. Analysis cards support several levels of nesting, with horizontal drag distance controlling the intended depth.
+- Link an XLSX, CSV or TSV inventory to a project and map its CAS and location columns. The reagent table looks up storage locations by CAS number and offers a choice when several match. Drag the storage column wider to read long entries.
+- NMR Simulation, SciFinder and the selected assistant have separate toolbar buttons. Choose the assistant in Settings. Click anywhere on the additional-details or copy-options heading to expand it.
+- Daily backups cover the last 30 days. One rolling monthly backup also survives longer breaks. An older monthly copy is retired only after ChemJournal verifies its replacement.
+
 ## 1.3.0 – 25 November 2026 (macOS)
 
 - Reworked the workup and analysis forms. Frequently used fields appear first, with additional details available on demand. Liquid–liquid extraction and HPLC/UHPLC have dedicated forms.

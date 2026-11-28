@@ -50,8 +50,17 @@ struct TagChip: View {
     var onRemove: (() -> Void)? = nil
     @State private var hovering = false
 
+    @Environment(JournalStore.self) private var store
+    @State private var editingColor = false
+    @State private var chosenColor = Color.accentColor
+
+    private var customRGB: Int? { JournalTag.color(for: name, in: store.projects) }
+    private var color: Color {
+        guard let rgb = customRGB else { return TagColor.color(for: name) }
+        return Color(.sRGB, red: Double((rgb >> 16) & 255) / 255, green: Double((rgb >> 8) & 255) / 255, blue: Double(rgb & 255) / 255)
+    }
+
     var body: some View {
-        let color = TagColor.color(for: name)
         HStack(spacing: 3) {
             Text(verbatim: name).lineLimit(1)
             if let onRemove {
@@ -68,6 +77,43 @@ struct TagChip: View {
         .background(color.opacity(0.14), in: Capsule())
         .overlay(Capsule().strokeBorder(color.opacity(0.35), lineWidth: 0.5))
         .onHover { hovering = $0 }
+        .contextMenu {
+            Button("Farbe ändern …") { chosenColor = color; editingColor = true }
+            if customRGB != nil {
+                Button("Standardfarbe verwenden") { JournalTag.setColor(nil, for: name, in: &store.projects) }
+            }
+            Button("Umbenennen …") {
+                guard let new = TagPrompt.askName(title: String(localized: "Tag „\(name)“ umbenennen"),
+                    message: String(localized: "Der neue Name gilt in allen Ansätzen mit diesem Tag."),
+                    defaultValue: name, confirm: String(localized: "Umbenennen")) else { return }
+                JournalTag.rename(name, to: new, in: &store.projects)
+            }
+            Divider()
+            Button("Nur Ansätze mit diesem Tag zeigen") {
+                NotificationCenter.default.post(name: .filterByTag, object: name)
+            }
+            if let onRemove { Button("Von diesem Ansatz entfernen", action: onRemove) }
+            Button("Überall löschen …", role: .destructive) {
+                let count = store.projects.flatMap(\.experiments).filter { $0.hasTag(name) }.count
+                if TagPrompt.confirmDelete(name, count: count) { JournalTag.delete(name, in: &store.projects) }
+            }
+        }
+        .sheet(isPresented: $editingColor) {
+            VStack(alignment: .leading, spacing: 16) {
+                ColorPicker(selection: $chosenColor, supportsOpacity: false) { Text(verbatim: name) }
+                HStack {
+                    Button("Abbrechen", role: .cancel) { editingColor = false }
+                    Button("Übernehmen") {
+                        if let rgb = NSColor(chosenColor).usingColorSpace(.sRGB) {
+                            let value = (Int((rgb.redComponent * 255).rounded()) << 16)
+                                | (Int((rgb.greenComponent * 255).rounded()) << 8) | Int((rgb.blueComponent * 255).rounded())
+                            JournalTag.setColor(value, for: name, in: &store.projects)
+                        }
+                        editingColor = false
+                    }.keyboardShortcut(.defaultAction)
+                }
+            }.padding(20)
+        }
     }
 }
 
@@ -163,15 +209,6 @@ struct ExperimentTagBar: View {
         FlowLayout(spacing: 6) {
             ForEach(experiment.tags, id: \.self) { tag in
                 TagChip(name: tag, onRemove: { remove(tag) })
-                    .contextMenu {
-                        Button("Nur Ansätze mit diesem Tag zeigen") {
-                            NotificationCenter.default.post(name: .filterByTag, object: tag)
-                        }
-                        Divider()
-                        Button("Umbenennen …") { rename(tag) }
-                        Button("Von diesem Ansatz entfernen") { remove(tag) }
-                        Button("Überall löschen …", role: .destructive) { deleteEverywhere(tag) }
-                    }
             }
             Button { newTag = ""; showAdd = true } label: {
                 Label(experiment.tags.isEmpty ? "Tag hinzufügen" : "Tag", systemImage: "plus")
@@ -209,7 +246,7 @@ struct ExperimentTagBar: View {
         guard let typed = JournalTag.clean(raw) else { return }
         // Gleicher Name in anderer Schreibweise: die vorhandene übernehmen
         let tag = allTags.first { JournalTag.same($0, typed) } ?? typed
-        if experiment.addTag(tag) { experiment.updatedAt = Date() }
+        if experiment.addTag(tag, color: JournalTag.color(for: tag, in: store.projects)) { experiment.updatedAt = Date() }
     }
 
     private func remove(_ tag: String) {
@@ -217,18 +254,7 @@ struct ExperimentTagBar: View {
         experiment.updatedAt = Date()
     }
 
-    private func rename(_ tag: String) {
-        guard let new = TagPrompt.askName(title: String(localized: "Tag „\(tag)“ umbenennen"),
-                                          message: String(localized: "Der neue Name gilt in allen Ansätzen mit diesem Tag."),
-                                          defaultValue: tag, confirm: String(localized: "Umbenennen")) else { return }
-        JournalTag.rename(tag, to: new, in: &store.projects)
-    }
 
-    private func deleteEverywhere(_ tag: String) {
-        let count = store.projects.flatMap(\.experiments).filter { $0.hasTag(tag) }.count
-        guard TagPrompt.confirmDelete(tag, count: count) else { return }
-        JournalTag.delete(tag, in: &store.projects)
-    }
 }
 
 /// Stern-Knopf zum Markieren eines Ansatzes.

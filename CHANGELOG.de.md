@@ -2,6 +2,15 @@
 
 🇬🇧 [English version](CHANGELOG.md)
 
+## 1.4.0 – 28. November 2026 (macOS)
+
+- KI-Gespräche lassen sich nach dem Öffnen fortsetzen. Antigravity verwendet dafür ein eigenes ChemJournal-Projekt. Der gewählte Agent erhält Journaltexte und Messwerte als Kontext. Verknüpfte Dateien erscheinen mit ihrem Namen.
+- Mehrere Ansätze lassen sich in der gewünschten Reihenfolge als eine PDF exportieren. Per Rechtsklick auf einen Tag lassen sich Farbe und Name ändern oder der Tag löschen.
+- Beim Duplizieren lassen sich die zu kopierenden Felder einzeln einstellen. Ausbeute, Beobachtungen und Analytik sind standardmäßig abgewählt. Analytikkarten lassen sich über mehrere Ebenen verschachteln. Die horizontale Ziehstrecke bestimmt die Einrücktiefe.
+- Pro Projekt lässt sich eine Lagerliste im Format XLSX, CSV oder TSV mit zugeordneten CAS- und Lagerspalten verknüpfen. Die Ansatzgrößentabelle findet den Standort zur CAS-Nummer und bietet bei mehreren Treffern eine Auswahl. Die Lagerspalte lässt sich breiter ziehen.
+- NMR-Simulation, SciFinder und der ausgewählte Assistent haben eigene Schaltflächen. Die KI-Auswahl befindet sich in den Einstellungen. „Weitere Angaben“ und die Feldauswahl für Kopien lassen sich über die gesamte Kopfzeile aufklappen.
+- Tagesbackups decken die letzten 30 Tage ab. Eine zusätzliche Monatssicherung übersteht längere Nutzungspausen. ChemJournal entfernt die ältere Monatssicherung erst, wenn der Nachfolger lesbar ist.
+
 ## 1.3.0 – 25. November 2026 (macOS)
 
 - Die Formulare für Aufarbeitung und Analytik zeigen häufig benötigte Felder zuerst. Weitere Angaben lassen sich aufklappen. Flüssig-Flüssig-Extraktion und HPLC/UHPLC haben eigene Formulare.
