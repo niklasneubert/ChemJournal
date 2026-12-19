@@ -462,6 +462,7 @@ function AnalysisSection({ entries, onChange }) {
 function AnalysisCard({ entry, depth = 0, uvVisUnit, onChooseUvVisUnit, onUpdate, onDelete, onDuplicate, onMove, canUp, canDown, dragging, dragDX = 0, onHandleDown, childCount = 0, nestTargets = [], onNest, onUnnest }) {
   const [dropTarget, setDropTarget] = useState(false);
   const [existing, setExisting] = useState({});
+  const [spectra, setSpectra] = useState([]);
   const [showDetails, setShowDetails] = useState(false);
   const summaryRef = useRef(null);
   const group = A().group(entry.method);
@@ -475,6 +476,17 @@ function AnalysisCard({ entry, depth = 0, uvVisUnit, onChooseUvVisUnit, onUpdate
   const summaryText = A().summary(entry, { uvVisConcentrationUnit: uvVisUnit });
   const filesKey = entry.files.map(f => f.filePath).join('\n');
   useEffect(() => { api.filesExist(entry.files.map(f => f.filePath)).then(r => setExisting(r || {})); }, [filesKey]);
+  const prefKind = CJ.Spectra ? CJ.Spectra.preferredKind(entry.method) : null;
+  useEffect(() => {
+    if (!prefKind || !entry.isExpanded || !api.readSpectra) { setSpectra([]); return; }
+    const candidates = entry.files.map(f => f.filePath).filter(p => CJ.Spectra.isSupportedFile(p));
+    if (!candidates.length) { setSpectra([]); return; }
+    let cancelled = false;
+    api.readSpectra(candidates, prefKind).then(map => {
+      if (!cancelled) setSpectra(candidates.map(p => map && map[p]).filter(Boolean));
+    }).catch(() => { if (!cancelled) setSpectra([]); });
+    return () => { cancelled = true; };
+  }, [entry.isExpanded, prefKind, filesKey]);
   useEffect(() => {
     if (!entry.isExpanded && summaryRef.current && CJ.containsFormulas(summaryText) && window.MathJax?.typesetPromise) {
       window.MathJax.typesetPromise([summaryRef.current]).catch(() => {});
@@ -509,6 +521,8 @@ function AnalysisCard({ entry, depth = 0, uvVisUnit, onChooseUvVisUnit, onUpdate
   };
   const cvSVG = entry.method === 'cv' ? CJ.CVTrace.svg(CJ.CVTrace.parse(entry.values.trace || ''), 420, 130) : '';
   const svSVG = entry.method === 'sternVolmer' ? CJ.SternVolmer.svg(CJ.SternVolmer.fit(entry.values.data || '', entry.values.quencherUnit, entry.values.tau0), 420, 140) : '';
+  const isDarkTheme = document.documentElement.dataset.theme === 'dark' || (document.documentElement.dataset.theme !== 'light' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  const fileSpecSVG = spectra.length && CJ.Spectra ? CJ.Spectra.svg(spectra, { width: 520, height: 155, dark: isDarkTheme }) : '';
 
   const marginLeft = Math.min(depth, 6) * 24;
   return html`<div class=${'analysis-card ' + group + (dropTarget ? ' drop-target' : '') + (dragging ? ' dragging' : '') + (depth > 0 ? ' nested' : '')} data-id=${entry.id}
@@ -550,14 +564,15 @@ function AnalysisCard({ entry, depth = 0, uvVisUnit, onChooseUvVisUnit, onUpdate
         </div>`}
         ${hint && html`<div class="caption secondary analysis-hint">${hint}</div>`}
         ${results.length > 0 && html`<div class="analysis-results">${results.map(r => html`<span class=${'result-chip ' + group}><${Icon} name="function" />${r.label}: ${r.value}</span>`)}</div>`}
+        ${fileSpecSVG && html`<div class="analysis-plot" dangerouslySetInnerHTML=${{ __html: fileSpecSVG }}></div>`}
         ${cvSVG && html`<div class="analysis-plot" dangerouslySetInnerHTML=${{ __html: cvSVG }}></div>`}
         ${svSVG && html`<div class="analysis-plot" dangerouslySetInnerHTML=${{ __html: svSVG }}></div>`}
         <div class="analysis-files">
           ${entry.files.map(f => html`<${AnalysisFileRow} key=${f.id} file=${f} exists=${existing[f.filePath] !== false}
             onDescription=${v => onUpdate(e => ({ ...e, files: e.files.map(x => (x.id === f.id ? { ...x, description: v } : x)) }))}
             onRemove=${() => onUpdate(e => ({ ...e, files: e.files.filter(x => x.id !== f.id) }))} />`)}
-          <button class="link-button" title=${t('Spektrum, Rohdaten oder Ordner verknüpfen – oder Dateien auf die Karte ziehen')} onClick=${choose}>
-            <${Icon} name="paperclip" />${entry.method === 'nmr' ? t('NMR-Daten verknüpfen') : t('Datei verknüpfen')}</button>
+          <button class="link-button" title=${prefKind ? t('Messdatei (.txt / .csv) verknüpfen oder auf die Karte ziehen – wird automatisch geplottet') : t('Spektrum, Rohdaten oder Ordner verknüpfen – oder Dateien auf die Karte ziehen')} onClick=${choose}>
+            <${Icon} name="paperclip" />${entry.method === 'nmr' ? t('NMR-Daten verknüpfen') : (entry.method === 'cv' ? t('CV- / DPV-Datei (.txt / .csv) verknüpfen') : (prefKind ? t('Messdatei (.txt / .csv) verknüpfen') : t('Datei verknüpfen')))}</button>
         </div>`
       : html`<div class="callout secondary analysis-summary" ref=${summaryRef} dangerouslySetInnerHTML=${{ __html: CJ.previewHTML(summaryText) }}></div>`}
   </div>`;

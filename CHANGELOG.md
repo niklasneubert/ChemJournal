@@ -2,6 +2,34 @@
 
 🇩🇪 [Deutsche Version](CHANGELOG.de.md)
 
+## 1.6.4 – 19 December 2026 (macOS and Linux)
+
+### Automatic UV/Vis, fluorescence, CV & DPV plotting
+
+- **Attach raw files and plot automatically – zero manual data entry:** link or drag & drop `.txt` / `.csv` / `.tsv` /
+  `.dat` files directly onto **UV/Vis**, **Fluorescence**, or **CV** analysis cards. ChemJournal reads them straight
+  from disk (no journal bloat), caches by modification time, and immediately renders the curve inside the card and
+  as crisp vector SVG graphics in **PDF exports**.
+- **Native instrument format support:**
+  - **Shimadzu UVProbe** (`.txt`, `.spc - RawData`): tab-separated UV/Vis spectra; empty/saturated absorbance rows are
+    skipped cleanly.
+  - **Shimadzu LabSolutions RF-6000** (`.txt`): emission/excitation fluorescence spectra including extracted metadata
+    (`Instrument`, `Spectrum Type`, `λex`).
+  - **PalmSens PSTrace CV & DPV** (`.csv` / `.txt`): UTF-16 LE with leading & trailing BOM, scientific notation,
+    automatic `V`/`µA` unit detection, CV hysteresis loop order preserved, and automatic DPV detection.
+  - **Generic two-column fallback:** tab, semicolon, comma, or whitespace with `.` or `,` decimal separators.
+- **Interactive plotting & multi-file overlays:** gridlines, rounded axis ticks, zero crosshairs for electrochemical
+  curves, peak detection (`λmax`, `λem,max`, `Imax`/`Imin`), **live hover readout** (macOS), and automatic color-coded
+  **overlays with toggleable legend** when multiple files are linked to the same card.
+
+### Fixes & polish
+
+- Renamed German column-chromatography recovery label from *"Wiederfindung"* to **"Ausbeute"** (macOS & Linux).
+- Fixed AI chat `LabToolCall` decoding when models send numeric or boolean JSON values inside `values` (macOS).
+- Fixed README Markdown table rendering for the CV plot `ipa/ipc` alt text.
+
+---
+
 ## 1.6.3 – 19 December 2026 (macOS and Linux)
 
 ### Zotero library integration

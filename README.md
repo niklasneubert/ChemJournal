@@ -22,18 +22,18 @@ Get the latest version from the **[Releases page](../../releases/latest)** – w
 
 | System | Version | File |
 |---|---|---|
-| macOS 15 (Sequoia) or newer, Apple Silicon and Intel | 1.6.3 | [`ChemJournal-1.6.3-macOS.dmg`](https://github.com/niklasneubert/ChemJournal/releases/download/v1.6.3/ChemJournal-1.6.3-macOS.dmg) |
-| Linux x86_64 (most PCs) | 1.6.3 | [`ChemJournal-1.6.3-x86_64.AppImage`](https://github.com/niklasneubert/ChemJournal/releases/download/v1.6.3/ChemJournal-1.6.3-x86_64.AppImage) |
-| Linux ARM64 | 1.6.3 | [`ChemJournal-1.6.3-arm64.AppImage`](https://github.com/niklasneubert/ChemJournal/releases/download/v1.6.3/ChemJournal-1.6.3-arm64.AppImage) |
-| Linux, as plain archive | 1.6.3 | [`ChemJournal-1.6.3-x64.tar.gz`](https://github.com/niklasneubert/ChemJournal/releases/download/v1.6.3/ChemJournal-1.6.3-x64.tar.gz) / [`ChemJournal-1.6.3-arm64.tar.gz`](https://github.com/niklasneubert/ChemJournal/releases/download/v1.6.3/ChemJournal-1.6.3-arm64.tar.gz) |
+| macOS 15 (Sequoia) or newer, Apple Silicon and Intel | 1.6.4 | [`ChemJournal-1.6.4-macOS.dmg`](https://github.com/niklasneubert/ChemJournal/releases/download/v1.6.4/ChemJournal-1.6.4-macOS.dmg) |
+| Linux x86_64 (most PCs) | 1.6.4 | [`ChemJournal-1.6.4-x86_64.AppImage`](https://github.com/niklasneubert/ChemJournal/releases/download/v1.6.4/ChemJournal-1.6.4-x86_64.AppImage) |
+| Linux ARM64 | 1.6.4 | [`ChemJournal-1.6.4-arm64.AppImage`](https://github.com/niklasneubert/ChemJournal/releases/download/v1.6.4/ChemJournal-1.6.4-arm64.AppImage) |
+| Linux, as plain archive | 1.6.4 | [`ChemJournal-1.6.4-x64.tar.gz`](https://github.com/niklasneubert/ChemJournal/releases/download/v1.6.4/ChemJournal-1.6.4-x64.tar.gz) / [`ChemJournal-1.6.4-arm64.tar.gz`](https://github.com/niklasneubert/ChemJournal/releases/download/v1.6.4/ChemJournal-1.6.4-arm64.tar.gz) |
 
 **macOS:** open the `.dmg` and drag ChemJournal into *Applications*. The app is not notarised by Apple (that needs a paid developer account), so on first launch macOS will block it once: open *System Settings › Privacy & Security* and click **Open Anyway**.
 
 **Linux:** make the AppImage executable and start it – no installation needed:
 
 ```bash
-chmod +x ChemJournal-1.6.3-x86_64.AppImage
-./ChemJournal-1.6.3-x86_64.AppImage
+chmod +x ChemJournal-1.6.4-x86_64.AppImage
+./ChemJournal-1.6.4-x86_64.AppImage
 ```
 
 Want to try it with data? Import one of the [example experiments](examples/) via *Ablage › Ansatz importieren (.chemjournal)*.
@@ -46,7 +46,7 @@ Every experiment is structured as **Project → Experiment → Stage**, with tag
 
 - **Reagent table that does the maths:** enter mass, volume or molar amount and the remaining fields update automatically from molar mass, density, purity and equivalents. Add storage location (`Lager`), tick off chemicals as you weigh them in (`Zugegeben`), switch units (`mol/mmol/µmol`, `ml/µl`, `g/mg`) by clicking a column header, scale a whole experiment by a factor, and look up molar mass/density via **CAS autofill** (PubChem, cached locally for instant offline reuse).
 - **Reaction schemes & chemical typesetting:** launch **ChemDraw** or the free, open-source **[ReShiki](https://reshiki.com)** directly from an experiment (⌘S drops the high-resolution image straight into the stage while staying editable for 7 days), or paste any image/PDF. Write `$…$` LaTeX and `\ce{…}` (mhchem) in summaries, procedures and observations – rendered completely offline with bundled MathJax.
-- **Work-up, purification & analytical cards:** dedicated forms for extraction, column chromatography, TLC, GC, recrystallisation, distillation, melting point, optical rotation, NMR, IR, UV/Vis, EPR, MS/HRMS, XRD, GC-MS, LC-MS and cyclic voltammetry. Values such as column yield (`f(x) Ausbeute: 87 %`), HRMS error (`Δ = +1.6 ppm`), `ΔEp`, `|ipa/ipc|` and extinction coefficients are calculated automatically. Drag cards by their colored stripe to reorder or nest them (e.g. TLC directly under a column fraction), and link local spectra or PDF reports right onto each card.
+- **Work-up, purification & analytical cards:** dedicated forms for extraction, column chromatography, TLC, GC, recrystallisation, distillation, melting point, optical rotation, NMR, IR, UV/Vis, fluorescence, EPR, MS/HRMS, XRD, GC-MS, LC-MS and cyclic voltammetry. Values such as column yield (`f(x) Ausbeute: 87 %`), HRMS error (`Δ = +1.6 ppm`), `ΔEp`, `|ipa/ipc|` and extinction coefficients are calculated automatically. Attach raw **`.txt` / `.csv` files** (Shimadzu UVProbe, LabSolutions RF-6000, PalmSens PSTrace CV/DPV or generic 2-column data) to **UV/Vis, fluorescence or CV** cards and ChemJournal plots them automatically – with multi-file overlays, hover readout and vector SVGs in PDF exports. Drag cards by their colored stripe to reorder or nest them (e.g. TLC directly under a column fraction).
 
 | | |
 |---|---|
@@ -149,7 +149,7 @@ xcodebuild -project macos/ChemJournal.xcodeproj -scheme ChemJournal test
 cd linux && npm install && npm run vendor && npm start
 ```
 
-<sub>Note: screenshots and videos were captured on macOS with a synthetic example journal. Linux 1.6.3 provides feature parity and uses the exact same file format.</sub>
+<sub>Note: screenshots and videos were captured on macOS with a synthetic example journal. Linux 1.6.4 provides feature parity and uses the exact same file format.</sub>
 
 ## Repository layout
 
@@ -163,7 +163,7 @@ docs/       Demo videos (MP4), preview GIFs and screenshots
 
 ## How this app was made
 
-ChemJournal is an AI-assisted project: the code for the macOS app, the Linux version, Smart Extract, the training-data generator, the bundled offline QM-NMR simulator, the multi-agent AI chat (Claude Code, Codex, Antigravity) and the Zotero library integration was written with **Google Gemini Flash 3.8** and **Claude Opus 5.5** (Anthropic). The idea, the requirements from day-to-day lab work and all decisions come from me. Every feature is covered by automated tests (**174 on macOS, 45 on Linux**) and the Smart Extract evaluation corpus.
+ChemJournal is an AI-assisted project: the code for the macOS app, the Linux version, Smart Extract, the training-data generator, the bundled offline QM-NMR simulator, the multi-agent AI chat (Claude Code, Codex, Antigravity) and the Zotero library integration was written with **Google Gemini Flash 3.8** and **Claude Opus 5.5** (Anthropic). The idea, the requirements from day-to-day lab work and all decisions come from me. Every feature is covered by automated tests (**181 on macOS, 51 on Linux**) and the Smart Extract evaluation corpus.
 
 ## License
 

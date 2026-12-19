@@ -258,6 +258,10 @@ struct HTMLGenerator {
                 h += "<br><span class='files'>\(String(localized: "Dateien")): \(names)</span>"
             }
             h += "</p>"
+            if let preferred = SpectrumFileParser.preferredKind(for: entry.method) {
+                let spectra = entry.files.compactMap { SpectrumFileParser.load(filePath: $0.filePath, preferredKind: preferred) }
+                if !spectra.isEmpty { h += SpectrumSeries.combinedPDFSVG(series: spectra) }
+            }
             if entry.method == .cv { h += CVTrace(entry.value("trace")).pdfGraphic }
         }
         return h + "</div></div>"

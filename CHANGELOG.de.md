@@ -2,6 +2,35 @@
 
 🇬🇧 [English version](CHANGELOG.md)
 
+## 1.6.4 – 19. Dezember 2026 (macOS und Linux)
+
+### Automatisches Plotten von UV/Vis-, Fluoreszenz-, CV- & DPV-Dateien
+
+- **Datei anhängen genügt – keine manuelle Eingabe mehr:** `.txt`-, `.csv`-, `.tsv`- oder `.dat`-Messdateien einfach
+  auf eine **UV/Vis-**, **Fluoreszenz-** oder **CV-Karte** verknüpfen oder per Drag & Drop ablegen. ChemJournal liest
+  sie direkt vom Dateipfad (kein Aufblähen der JSON-Datei), cacht nach Änderungsdatum und rendert die Kurve sofort
+  in der Karte sowie als scharfe Vektor-Grafik (SVG) im **PDF-Export**.
+- **Direkte Unterstützung realer Geräteformate:**
+  - **Shimadzu UVProbe** (`.txt`, `.spc - RawData`): Tab-getrennte UV/Vis-Spektren; leere/gesättigte Zeilen werden
+    sauber übersprungen.
+  - **Shimadzu LabSolutions RF-6000** (`.txt`): Emissions-/Anregungsspektren inkl. ausgelesener Metadaten (`Gerät`,
+    `Spektrentyp`, `λex`).
+  - **PalmSens PSTrace CV & DPV** (`.csv` / `.txt`): UTF-16-LE mit führendem und abschließendem BOM, wissenschaftliche
+    Notation, automatische `V`/`µA`-Erkennung, erhaltene CV-Hystereseschleife sowie automatische DPV-Erkennung.
+  - **Generischer Zwei-Spalten-Fallback:** Tab, Semikolon, Komma oder Leerzeichen mit Punkt oder deutschem Komma.
+- **Interaktive Darstellung & Überlagerungen:** Raster, gerundete Achs-Ticks, Nulllinien für CV/bipolare Kurven,
+  automatische Peak-Kennwerte (`λmax`, `λem,max`, `Imax`/`Imin`), **Live-Hover-Readout** (macOS) sowie farbige
+  **Überlagerung mit klickbarer Legende** bei mehreren Dateien an derselben Karte.
+
+### Fehlerbehebungen & Feinschliff
+
+- Bezeichnung bei Säulenchromatographie von *„Wiederfindung“* auf **„Ausbeute“** geändert (macOS & Linux).
+- KI-Chat `LabToolCall`-Parsing erweitert, damit numerische und boolesche JSON-Werte in `values` direkt als Tool-Aufruf
+  ausgeführt werden (macOS).
+- Markdown-Tabellenfehler im Alt-Text des CV-Plots (`ipa/ipc`) in beiden READMEs behoben.
+
+---
+
 ## 1.6.3 – 19. Dezember 2026 (macOS und Linux)
 
 ### Zotero-Bibliotheksintegration

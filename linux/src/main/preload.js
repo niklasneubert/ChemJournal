@@ -44,6 +44,7 @@ contextBridge.exposeInMainWorld('chemjournal', {
   chooseImage: () => invoke('file:chooseImage'),
   readFile: p => invoke('file:read', p),
   filesExist: paths => invoke('file:exists', paths),
+  readSpectra: (paths, prefKind) => invoke('file:readSpectra', paths, prefKind),
   /** Pfad einer hineingezogenen Datei (File.path gibt es in neueren Electron-Versionen nicht mehr). */
   pathForFile: file => { try { return webUtils.getPathForFile(file); } catch (e) { return null; } },
   // Reaktionsgleichung

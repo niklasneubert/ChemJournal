@@ -151,17 +151,37 @@ function App() {
   };
 
   // MARK: PDF-Export
+  const loadSpectraForExperiments = async (experiments) => {
+    if (!api.readSpectra || !CJ.Spectra) return {};
+    const paths = new Set();
+    for (const item of experiments || []) {
+      const exp = item && item.experiment ? item.experiment : item;
+      for (const st of (exp && exp.stages) || []) {
+        for (const a of (st.analyses || [])) {
+          if (CJ.Spectra.preferredKind(a.method)) {
+            for (const f of (a.files || [])) {
+              if (CJ.Spectra.isSupportedFile(f.filePath)) paths.add(f.filePath);
+            }
+          }
+        }
+      }
+    }
+    if (!paths.size) return {};
+    try { return (await api.readSpectra([...paths])) || {}; } catch (_e) { return {}; }
+  };
+
   const runExport = async (experiments, projectName, combined) => {
     setExporting(true);
     try {
+      const spectraByPath = await loadSpectraForExperiments(experiments);
       if (combined) {
-        const htmlDoc = CJ.generatePDFHTML(experiments, projectName, refToDate);
+        const htmlDoc = CJ.generatePDFHTML(experiments, projectName, refToDate, { spectraByPath });
         const footer = projectName || (experiments[0] && experiments[0].title) || '';
         const name = experiments.length === 1 ? `${CJ.safeFileName(experiments[0].title)}.pdf` : `${t('Laborjournal_Export')}.pdf`;
         const r = await api.exportPDF(htmlDoc, footer, name);
         if (!r.ok) alertOK(t('PDF-Export fehlgeschlagen'), t('Das PDF konnte nicht erstellt werden. Bitte versuche es erneut.'));
       } else {
-        await api.exportPDFs(experiments.map(e => ({ html: CJ.generatePDFHTML([e], projectName, refToDate), footer: e.title, name: e.title })));
+        await api.exportPDFs(experiments.map(e => ({ html: CJ.generatePDFHTML([e], projectName, refToDate, { spectraByPath }), footer: e.title, name: e.title })));
       }
     } finally {
       setExporting(false);
@@ -327,7 +347,19 @@ function PDFReorderPreviewModal({ items: initialItems, onClose, onExport }) {
       for (const item of initialItems) {
         if (!alive) return;
         try {
-          const htmlDoc = CJ.generatePDFHTML([item], '', refToDate);
+          let spectraByPath = {};
+          if (api.readSpectra && CJ.Spectra) {
+            const pset = new Set();
+            for (const st of (item.experiment && item.experiment.stages) || []) {
+              for (const a of (st.analyses || [])) {
+                if (CJ.Spectra.preferredKind(a.method)) {
+                  for (const f of (a.files || [])) if (CJ.Spectra.isSupportedFile(f.filePath)) pset.add(f.filePath);
+                }
+              }
+            }
+            if (pset.size) spectraByPath = (await api.readSpectra([...pset])) || {};
+          }
+          const htmlDoc = CJ.generatePDFHTML([item], '', refToDate, { spectraByPath });
           const footer = item.project || item.experiment.title || '';
           const res = await api.renderSinglePDF(htmlDoc, footer);
           if (!alive) return;

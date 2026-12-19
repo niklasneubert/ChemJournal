@@ -9,6 +9,7 @@
   const { purityFraction, Units } = node ? require('./units.js') : g.CJ;
   const { Analysis } = node ? require('./analysis.js') : g.CJ;
   const { CVTrace } = node ? require('./cv.js') : g.CJ;
+  const { Spectra } = node ? require('./spectra.js') : g.CJ;
   const { SternVolmer } = node ? require('./sternvolmer.js') : g.CJ;
 
   /** Nur Text mit $…$ oder \ce{…} braucht MathJax. */
@@ -133,6 +134,10 @@
         h += `<br><span class='files'>${t('Dateien')}: ${names}</span>`;
       }
       h += '</p>';
+      if (Spectra && Spectra.preferredKind(entry.method) && opts.spectraByPath && entry.files && entry.files.length) {
+        const list = entry.files.map(f => opts.spectraByPath[f.filePath]).filter(Boolean);
+        if (list.length) h += Spectra.svg(list);
+      }
       if (entry.method === 'cv') h += CVTrace.svg(CVTrace.parse(Analysis.value(entry, 'trace')));
       if (entry.method === 'sternVolmer') h += SternVolmer.svg(SternVolmer.fit(Analysis.value(entry, 'data'), Analysis.value(entry, 'quencherUnit'), Analysis.value(entry, 'tau0')));
     }

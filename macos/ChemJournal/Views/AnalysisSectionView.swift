@@ -273,6 +273,8 @@ struct AnalysisEntryCard: View {
     // Anzeigeeinheit für UV/Vis-Konzentration (gespeichert wird immer in mol/L)
     @AppStorage("unit.uvVis.concentration") private var uvVisConcentrationUnit = "mol/L"
     @State private var concentrationEditBuffer = UnitEditBuffer<String>()
+    @State private var loadedSpectra: [SpectrumSeries] = []
+    @State private var loadedSpectraSignature = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -293,6 +295,9 @@ struct AnalysisEntryCard: View {
                     SternVolmerChartView(fit: fit, unit: entry.quencherUnit.name,
                                          isLifetime: entry.value("observable").contains("τ"), tint: entry.method.tint)
                 }
+                if !loadedSpectra.isEmpty {
+                    SpectrumChartView(series: loadedSpectra, tint: entry.method.tint)
+                }
                 if entry.method == .cv { CyclicVoltammogramView(raw: entry.value("trace")) }
                 files
             } else {
@@ -311,6 +316,7 @@ struct AnalysisEntryCard: View {
         .opacity(isDragging ? 0.72 : 1)
         .onChange(of: focusedKey) { _, _ in concentrationEditBuffer = UnitEditBuffer() }
         .onChange(of: uvVisConcentrationUnit) { _, _ in concentrationEditBuffer = UnitEditBuffer() }
+        .task(id: spectraTaskKey) { reloadSpectraIfNeeded() }
     }
 
     /// Farbstreifen (blau = Spektroskopie, grün = Aufreinigung) – zugleich Griff zum Verschieben der Karte.
@@ -534,14 +540,63 @@ struct AnalysisEntryCard: View {
     private var files: some View {
         VStack(alignment: .leading, spacing: 6) {
             ForEach(entry.files) { file in
-                AnalysisFileRow(file: $entry.files.element(file)) { entry.files.removeAll { $0.id == file.id } }
+                AnalysisFileRow(
+                    file: $entry.files.element(file),
+                    isSpectrumPlotted: loadedSpectra.contains(where: { $0.filePath == file.filePath })
+                ) { entry.files.removeAll { $0.id == file.id } }
             }
             Button(action: chooseFiles) {
-                Label(entry.method == .nmr ? "NMR-Daten verknüpfen" : "Datei verknüpfen", systemImage: "paperclip")
+                Label(attachButtonTitle, systemImage: "paperclip")
                     .font(.subheadline)
             }
             .buttonStyle(.borderless)
-            .help("Spektrum, Rohdaten oder Ordner verknüpfen – oder Dateien auf die Karte ziehen")
+            .help(attachButtonHelp)
+        }
+    }
+
+    private var supportsFilePlotting: Bool {
+        SpectrumFileParser.preferredKind(for: entry.method) != nil
+    }
+
+    private var spectraTaskKey: String {
+        guard entry.isExpanded, supportsFilePlotting else { return "" }
+        let paths = entry.files.map(\.filePath).joined(separator: "\n")
+        return "\(entry.method.rawValue)|\(paths)"
+    }
+
+    private func reloadSpectraIfNeeded() {
+        guard supportsFilePlotting else {
+            loadedSpectra = []
+            loadedSpectraSignature = ""
+            return
+        }
+        let fm = FileManager.default
+        let candidates = entry.files.map(\.filePath).filter { SpectrumFileParser.isSupportedFile($0) }
+        let sig = candidates.map { path in
+            let mtime = (try? fm.attributesOfItem(atPath: path)[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+            return "\(path):\(mtime)"
+        }.joined(separator: "|")
+        guard sig != loadedSpectraSignature else { return }
+        loadedSpectraSignature = sig
+        let preferred = SpectrumFileParser.preferredKind(for: entry.method)
+        loadedSpectra = candidates.compactMap { SpectrumFileParser.load(filePath: $0, preferredKind: preferred) }
+    }
+
+    private var attachButtonTitle: String {
+        switch entry.method {
+        case .nmr: String(localized: "NMR-Daten verknüpfen")
+        case .uvVis, .fluorescence: String(localized: "Messdatei (.txt / .csv) verknüpfen")
+        case .cv: String(localized: "CV- / DPV-Datei (.txt / .csv) verknüpfen")
+        default: String(localized: "Datei verknüpfen")
+        }
+    }
+
+    private var attachButtonHelp: String {
+        switch entry.method {
+        case .uvVis, .fluorescence, .cv:
+            String(localized: "Messdatei (.txt / .csv) verknüpfen oder auf die Karte ziehen – wird automatisch geplottet")
+        default:
+            String(localized: "Spektrum, Rohdaten oder Ordner verknüpfen – oder Dateien auf die Karte ziehen")
         }
     }
 
@@ -617,14 +672,15 @@ private struct MultiChoiceButton: View {
 /// Eine verknüpfte Datei: Name, Beschreibung, Öffnen, im Finder zeigen, entfernen.
 private struct AnalysisFileRow: View {
     @Binding var file: AnalysisFile
+    var isSpectrumPlotted = false
     var onRemove: () -> Void
 
     private var exists: Bool { FileManager.default.fileExists(atPath: file.filePath) }
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: exists ? "doc.text.fill" : "exclamationmark.triangle.fill")
-                .foregroundStyle(exists ? Color.secondary : Color.orange)
+            Image(systemName: !exists ? "exclamationmark.triangle.fill" : (isSpectrumPlotted ? "waveform.path.ecg" : "doc.text.fill"))
+                .foregroundStyle(!exists ? Color.orange : (isSpectrumPlotted ? Color.accentColor : Color.secondary))
                 .help(exists ? file.filePath : String(localized: "Datei nicht gefunden: \(file.filePath)"))
             Text(verbatim: (file.filePath as NSString).lastPathComponent)
                 .lineLimit(1).truncationMode(.middle).frame(width: 170, alignment: .leading)

@@ -242,6 +242,20 @@ function registerIPC() {
   });
   ipcMain.handle('file:read', (_e, p) => readFileForRenderer(p));
   ipcMain.handle('file:exists', (_e, paths) => Object.fromEntries((paths || []).map(p => [p, fs.existsSync(p)])));
+  ipcMain.handle('file:readSpectra', (_e, paths, prefKind) => {
+    const { Spectra } = require('../shared/spectra');
+    const out = {};
+    for (const p of paths || []) {
+      try {
+        if (!Spectra.isSupportedFile(p) || !fs.existsSync(p)) continue;
+        const buf = fs.readFileSync(p);
+        const text = Spectra.decodeBuffer(buf);
+        const series = Spectra.parse(text, path.basename(p), p, prefKind || null);
+        if (series) out[p] = series;
+      } catch (_err) { /* überspringen */ }
+    }
+    return out;
+  });
 
   // Reaktionsgleichung: Zeichnungen (7 Tage), ReShiki, Zwischenablage
   const drawings = () => new DrawingStore(path.join(app.getPath('userData'), 'Zeichnungen'));
