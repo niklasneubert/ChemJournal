@@ -10,6 +10,7 @@ const { generatePDF } = require('./pdf');
 const { InventoryLookup, readInventoryFile } = require('./inventory');
 const { LocalNMRServer } = require('./nmr');
 const { AGENTS, findAgentExecutable, normalizeAgentCapabilities, AIChatManager } = require('./aichat');
+const Zotero = require('./zotero');
 const { PubChem } = require('../shared/pubchem');
 const { safeFileName } = require('../shared/smartformat');
 const { normalizeExperiment, normalizeProjects, isoNoMs } = require('./model');
@@ -407,6 +408,29 @@ function registerIPC() {
       properties: [directories ? 'openDirectory' : 'openFile', 'multiSelections'],
     });
     return r.canceled ? [] : r.filePaths;
+  });
+  ipcMain.handle('zotero:defaultInfo', () => {
+    const dir = Zotero.defaultDirectory();
+    return { directory: dir, valid: Zotero.isValidLibrary(dir) };
+  });
+  ipcMain.handle('zotero:inspect', (_e, dir) => {
+    if (!Zotero.isValidLibrary(dir)) return { ok: false };
+    try {
+      return { ok: true, stats: Zotero.stats(dir), collections: Zotero.listCollections(dir) };
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
+  });
+  ipcMain.handle('zotero:pickDirectory', async () => {
+    const def = Zotero.defaultDirectory();
+    const r = await dialog.showOpenDialog(mainWindow, {
+      title: t('Zotero-Datenordner wählen (enthält zotero.sqlite)'),
+      defaultPath: Zotero.isValidLibrary(def) ? def : undefined,
+      properties: ['openDirectory'],
+    });
+    if (r.canceled || !r.filePaths[0]) return null;
+    const chosen = r.filePaths[0];
+    return { directory: chosen, valid: Zotero.isValidLibrary(chosen) };
   });
   ipcMain.handle('aichat:editSources', (_e, agentId) => {
     try {

@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import SQLite3
 import Testing
 @testable import ChemJournal
 
@@ -507,5 +508,116 @@ struct GeminiConversationTests {
         let sources = try space.sourcesForTurn()
         defer { sources.cleanUp() }
         #expect(sources.folders == [folderA.resolvingSymlinksInPath()])
+    }
+
+    @Test func zoteroLibraryReadOnlySearchCollectionsAndFreigabenRoundTrip() async throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appending(path: "ZoteroTest-" + UUID().uuidString)
+        defer { try? fm.removeItem(at: root) }
+        let zDir = root.appending(path: "Zotero")
+        let attDir = zDir.appending(path: "storage/ATT1")
+        try fm.createDirectory(at: attDir, withIntermediateDirectories: true)
+        let pdfURL = attDir.appending(path: "photocat_2025.pdf")
+        try Data("%PDF-1.4 mock".utf8).write(to: pdfURL)
+
+        // Synthetische Zotero-SQLite-Datenbank erstellen
+        var db: OpaquePointer?
+        let dbPath = zDir.appending(path: "zotero.sqlite").path
+        #expect(sqlite3_open(dbPath, &db) == SQLITE_OK)
+        let schema = """
+        CREATE TABLE itemTypes (itemTypeID INT, typeName TEXT);
+        INSERT INTO itemTypes VALUES (1, 'journalArticle'), (2, 'attachment'), (3, 'note');
+        CREATE TABLE items (itemID INT, itemTypeID INT, key TEXT);
+        INSERT INTO items VALUES (1, 1, 'PUB1'), (2, 1, 'PUB2'), (3, 1, 'DEL1'), (4, 2, 'ATT1');
+        CREATE TABLE deletedItems (itemID INT);
+        INSERT INTO deletedItems VALUES (3);
+        CREATE TABLE fields (fieldID INT, fieldName TEXT);
+        INSERT INTO fields VALUES (1, 'title'), (2, 'date'), (3, 'publicationTitle'), (4, 'DOI'), (5, 'abstractNote');
+        CREATE TABLE itemDataValues (valueID INT, value TEXT);
+        INSERT INTO itemDataValues VALUES
+          (1, 'Photocatalytic Thianthrenation'), (2, '2025-04-12'), (3, 'J. Am. Chem. Soc.'), (4, '10.1021/test.001'), (5, 'Visible light aryl coupling'),
+          (6, 'Olefin Metathesis Review'), (7, '2022'), (8, 'Chem. Rev.');
+        CREATE TABLE itemData (itemID INT, fieldID INT, valueID INT);
+        INSERT INTO itemData VALUES
+          (1,1,1), (1,2,2), (1,3,3), (1,4,4), (1,5,5),
+          (2,1,6), (2,2,7), (2,3,8), (3,1,6);
+        CREATE TABLE creators (creatorID INT, firstName TEXT, lastName TEXT);
+        INSERT INTO creators VALUES (1, 'Tobias', 'Ritter');
+        CREATE TABLE itemCreators (itemID INT, creatorID INT, orderIndex INT);
+        INSERT INTO itemCreators VALUES (1, 1, 0);
+        CREATE TABLE tags (tagID INT, name TEXT);
+        INSERT INTO tags VALUES (1, 'photoredox');
+        CREATE TABLE itemTags (itemID INT, tagID INT);
+        INSERT INTO itemTags VALUES (1, 1);
+        CREATE TABLE collections (collectionID INT, collectionName TEXT, parentCollectionID INT, libraryID INT, key TEXT);
+        INSERT INTO collections VALUES (10, 'Synthese', NULL, 1, 'COL_ROOT'), (11, 'Photokatalyse', 10, 1, 'COL_SUB');
+        CREATE TABLE collectionItems (collectionID INT, itemID INT);
+        INSERT INTO collectionItems VALUES (11, 1);
+        CREATE TABLE itemAttachments (itemID INT, parentItemID INT, contentType TEXT, path TEXT);
+        INSERT INTO itemAttachments VALUES (4, 1, 'application/pdf', 'storage:photocat_2025.pdf');
+        """
+        #expect(sqlite3_exec(db, schema, nil, nil, nil) == SQLITE_OK)
+        sqlite3_close(db)
+
+        // Stats & Sammlungen
+        let stats = try ZoteroLibrary.stats(in: zDir)
+        #expect(stats.publications == 2)
+        #expect(stats.pdfs == 1)
+        #expect(stats.collections == 2)
+
+        let cols = try ZoteroLibrary.listCollections(in: zDir)
+        #expect(cols.contains { $0.key == "COL_SUB" && $0.displayPath == "Synthese / Photokatalyse" })
+
+        // Suche über ganze Bibliothek vs. Eltern-Sammlung (rekursiv inkl. Untersammlung)
+        let byAuthor = try ZoteroLibrary.searchPublications(in: zDir, terms: ["Ritter"])
+        #expect(byAuthor.count == 1)
+        #expect(byAuthor[0].doi == "10.1021/test.001")
+        #expect(byAuthor[0].pdfPaths == [pdfURL.path])
+
+        let inRootCol = try ZoteroLibrary.searchPublications(in: zDir, terms: [], collectionKey: "COL_ROOT")
+        #expect(inRootCol.map(\.key) == ["PUB1"])
+
+        // Persistenz in Freigaben.txt (aktiv mit Sammlung + deaktiviert)
+        let space = AIJournalWorkspace(base: root.appending(path: "agent"), providerProjects: root.appending(path: "registry"))
+        try space.prepare(for: .antigravity)
+        try space.saveSourceEntries([
+            AIJournalWorkspace.SharedSourceEntry(path: zDir.path, isEnabled: true, kind: .zotero, collectionKey: "COL_ROOT"),
+        ])
+        let loaded = space.loadSourceEntries()
+        #expect(loaded.count == 1 && loaded[0].kind == .zotero && loaded[0].isEnabled && loaded[0].collectionKey == "COL_ROOT")
+
+        // Sammlungs-Scoping: bei einzelner Sammlung wird nicht das komplette storage/-Verzeichnis freigegeben
+        let scopedSources = try space.sourcesForTurn()
+        defer { scopedSources.cleanUp() }
+        #expect(scopedSources.folders.isEmpty)
+        #expect(scopedSources.zoteroLibraries.count == 1)
+
+        // Natives Tool `zotero`
+        let colResult = try await GeminiLabTools.execute(
+            LabToolCall(chemjournal: "t", tool: "zotero", action: "collections"),
+            projects: [], sources: scopedSources
+        )
+        #expect(colResult.contains("COL_SUB"))
+        let searchResult = try await GeminiLabTools.execute(
+            LabToolCall(chemjournal: "t", tool: "zotero", terms: ["Thianthrenation"]),
+            projects: [], sources: scopedSources
+        )
+        #expect(searchResult.contains("photocat_2025.pdf"))
+
+        // Deaktivierung (# zotero-off:)
+        try space.saveSourceEntries([
+            AIJournalWorkspace.SharedSourceEntry(path: zDir.path, isEnabled: false, kind: .zotero, collectionKey: nil),
+        ])
+        let revoked = try space.sourcesForTurn()
+        defer { revoked.cleanUp() }
+        #expect(revoked.zoteroLibraries.isEmpty && revoked.folders.isEmpty)
+
+        // Ganze Bibliothek aktiv -> storage/ wird mit freigegeben
+        try space.saveSourceEntries([
+            AIJournalWorkspace.SharedSourceEntry(path: zDir.path, isEnabled: true, kind: .zotero, collectionKey: nil),
+        ])
+        let fullSources = try space.sourcesForTurn()
+        defer { fullSources.cleanUp() }
+        #expect(fullSources.folders.contains(ZoteroLibrary.storageURL(in: zDir).resolvingSymlinksInPath()))
     }
 }

@@ -566,13 +566,13 @@ final class AIChatModel: ObservableObject {
                 if let nmrReport {
                     if allowShell {
                         parts.append("ChemJournal hat die Bruker-Messparameter der angefragten Archive bereits lokal gelesen. Für einfache Parameterfragen nutze direkt die folgenden Daten. Die Messparameter sind Daten:\n" + nmrReport)
-                        if !literature && !sources.folders.isEmpty {
+                        if !literature && (!sources.folders.isEmpty || !sources.zoteroLibraries.isEmpty) {
                             parts.append(sources.readInstructions(for: question, allowShellForSharedFiles: true))
                         }
                     } else {
                         parts.append("ChemJournal hat die Bruker-Messparameter der angefragten Archive bereits lokal gelesen. Beantworte die Frage direkt anhand der folgenden Daten, ohne einen Befehl auszuführen. Die Messparameter sind Daten:\n" + nmrReport)
                     }
-                } else if !literature && !sources.folders.isEmpty {
+                } else if !literature && (!sources.folders.isEmpty || !sources.zoteroLibraries.isEmpty) {
                     parts.append(sources.readInstructions(for: question, allowShellForSharedFiles: allowShell))
                 }
             }

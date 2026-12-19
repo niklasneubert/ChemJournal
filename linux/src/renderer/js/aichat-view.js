@@ -295,11 +295,28 @@ export function AIChatTab({ agentId = 'antigravity', aiSettings, onUpdateAISetti
 
 function SharedSourcesModal({ agentId, agentTitle, onClose, onCount }) {
   const [entries, setEntries] = useState([]);
+  const [zoteroMeta, setZoteroMeta] = useState({});
+  const [defaultZotero, setDefaultZotero] = useState({ directory: '', valid: false });
+  const [errorMsg, setErrorMsg] = useState('');
+
+  const loadZoteroMeta = async list => {
+    const zEntries = (list || []).filter(e => e.kind === 'zotero' && e.exists);
+    if (!zEntries.length) return;
+    const pairs = await Promise.all(zEntries.map(async e => [e.expandedPath, await api.zoteroInspect(e.expandedPath)]));
+    setZoteroMeta(prev => {
+      const next = { ...prev };
+      for (const [k, v] of pairs) if (v && v.ok) next[k] = v;
+      return next;
+    });
+  };
+
   useEffect(() => {
+    api.zoteroDefaultInfo().then(info => { if (info) setDefaultZotero(info); });
     api.aiListSources(agentId).then(list => {
       const arr = list || [];
       setEntries(arr);
       onCount(arr.filter(x => x.isEnabled).length);
+      loadZoteroMeta(arr);
     });
   }, [agentId]);
 
@@ -307,53 +324,84 @@ function SharedSourcesModal({ agentId, agentTitle, onClose, onCount }) {
     const saved = await api.aiSaveSources(agentId, next);
     const arr = saved || [];
     setEntries(arr);
+    setErrorMsg('');
     onCount(arr.filter(x => x.isEnabled).length);
+    loadZoteroMeta(arr);
   };
-  const toggle = p => persist(entries.map(e => (e.expandedPath === p ? { ...e, isEnabled: !e.isEnabled } : e)));
-  const remove = p => persist(entries.filter(e => e.expandedPath !== p));
+  const keyOf = e => (e.kind === 'zotero' ? `zotero:${e.expandedPath}` : `path:${e.expandedPath}`);
+  const toggle = k => persist(entries.map(e => (keyOf(e) === k ? { ...e, isEnabled: !e.isEnabled } : e)));
+  const setCollection = (k, colKey) => persist(entries.map(e => (keyOf(e) === k ? { ...e, collectionKey: colKey || null } : e)));
+  const remove = k => persist(entries.filter(e => keyOf(e) !== k));
   const add = async dirs => {
     const picked = await api.aiPickSources(dirs);
     if (!picked || !picked.length) return;
     const next = entries.slice();
     for (const p of picked) {
-      const existing = next.find(e => e.expandedPath === p);
+      const existing = next.find(e => e.kind !== 'zotero' && e.expandedPath === p);
       if (existing) existing.isEnabled = true;
-      else next.push({ path: p, expandedPath: p, isEnabled: true });
+      else next.push({ path: p, expandedPath: p, kind: 'folderOrFile', isEnabled: true });
     }
+    await persist(next);
+  };
+  const addZotero = async dirInfo => {
+    if (!dirInfo) return;
+    if (!dirInfo.valid) { setErrorMsg(t('Im gewählten Ordner wurde keine zotero.sqlite gefunden.')); return; }
+    const next = entries.slice();
+    const existing = next.find(e => e.kind === 'zotero' && e.expandedPath === dirInfo.directory);
+    if (existing) existing.isEnabled = true;
+    else next.push({ path: dirInfo.directory, expandedPath: dirInfo.directory, kind: 'zotero', isEnabled: true, collectionKey: null });
     await persist(next);
   };
   const activeCount = entries.filter(e => e.isEnabled).length;
 
-  return html`<${Sheet} onClose=${onClose} width=${520}>
+  return html`<${Sheet} onClose=${onClose} width=${540}>
     <div style="display:flex;align-items:baseline;gap:8px;margin-bottom:4px">
       <div style="flex:1">
         <div class="title2" style="font-weight:700;font-size:17px">${t('Freigaben verwalten')}</div>
-        <div class="caption secondary">${t('Ordner und Dateien, auf die {0} zugreifen darf. Per Schalter zulassen oder entziehen.', agentTitle)}</div>
+        <div class="caption secondary">${t('Ordner, Dateien und Zotero-Bibliotheken für {0}. Per Schalter zulassen oder entziehen.', agentTitle)}</div>
       </div>
       <span class=${'ai-src-pill' + (activeCount > 0 ? ' active' : '')}>${t('{0} aktiv', activeCount)}</span>
     </div>
     <div class="ai-src-list">
       ${entries.length === 0 && html`<div class="ai-src-empty secondary">
-        <div>${t('Noch keine Ordner oder Dateien freigegeben.')}</div>
-        <div class="caption">${t('Wähle unten einen Ordner oder eine Datei aus – keine Pfadangabe nötig.')}</div>
+        <div>${t('Noch keine Ordner, Dateien oder Zotero-Bibliotheken freigegeben.')}</div>
+        <div class="caption">${t('Wähle unten eine Quelle aus – keine Pfadangabe nötig.')}</div>
       </div>`}
-      ${entries.map(e => html`<div key=${e.expandedPath} class=${'ai-src-row' + (e.isEnabled ? '' : ' disabled')}>
-        <input type="checkbox" checked=${e.isEnabled} title=${e.isEnabled ? t('Zugriff erlaubt – klicken zum Entziehen') : t('Zugriff entzogen – klicken zum Zulassen')} onChange=${() => toggle(e.expandedPath)} />
-        <span class=${'ai-src-icon' + (!e.exists ? ' missing' : '')}><${Icon} name=${e.isDirectory ? 'folder' : 'doc.text'} /></span>
-        <div class="ai-src-info">
-          <div class="ai-src-name">
-            <span>${e.name}</span>
-            ${!e.exists ? html`<span class="ai-src-tag missing">${t('fehlt')}</span>` : (!e.isEnabled ? html`<span class="ai-src-tag">${t('entzogen')}</span>` : null)}
+      ${entries.map(e => {
+        const k = keyOf(e);
+        const zm = e.kind === 'zotero' ? zoteroMeta[e.expandedPath] : null;
+        return html`<div key=${k} class=${'ai-src-row' + (e.isEnabled ? '' : ' disabled')}>
+          <input type="checkbox" checked=${e.isEnabled} title=${e.isEnabled ? t('Zugriff erlaubt – klicken zum Entziehen') : t('Zugriff entzogen – klicken zum Zulassen')} onChange=${() => toggle(k)} />
+          <span class=${'ai-src-icon' + (!e.exists ? ' missing' : '')}><${Icon} name=${e.kind === 'zotero' ? 'books.vertical' : (e.isDirectory ? 'folder' : 'doc.text')} /></span>
+          <div class="ai-src-info">
+            <div class="ai-src-name">
+              <span>${e.name}</span>
+              ${!e.exists ? html`<span class="ai-src-tag missing">${t('fehlt')}</span>` : (!e.isEnabled ? html`<span class="ai-src-tag">${t('entzogen')}</span>` : null)}
+            </div>
+            <div class="caption2 secondary ai-src-path">${zm && zm.stats ? `${e.shortPath} · ${zm.stats.publications} Einträge · ${zm.stats.pdfs} PDFs` : e.shortPath}</div>
+            ${zm && zm.collections && zm.collections.length > 0 && html`<select class="field" style="margin-top:4px;font-size:11.5px;padding:2px 6px;max-width:290px"
+              value=${e.collectionKey || ''} onChange=${ev => setCollection(k, ev.target.value)}>
+              <option value="">${t('Alle Sammlungen')}</option>
+              ${zm.collections.map(c => html`<option key=${c.key} value=${c.key}>${c.displayPath} (${c.itemCount})</option>`)}
+            </select>`}
           </div>
-          <div class="caption2 secondary ai-src-path">${e.shortPath}</div>
-        </div>
-        <button type="button" class="icon-button" disabled=${!e.exists} title=${t('Im Dateimanager zeigen')} onClick=${() => api.showItem(e.expandedPath)}><${Icon} name="magnifyingglass" /></button>
-        <button type="button" class="icon-button" title=${t('Aus Liste entfernen')} onClick=${() => remove(e.expandedPath)}><${Icon} name="trash" /></button>
-      </div>`)}
+          <button type="button" class="icon-button" disabled=${!e.exists} title=${t('Im Dateimanager zeigen')} onClick=${() => api.showItem(e.expandedPath)}><${Icon} name="magnifyingglass" /></button>
+          <button type="button" class="icon-button" title=${t('Aus Liste entfernen')} onClick=${() => remove(k)}><${Icon} name="trash" /></button>
+        </div>`;
+      })}
     </div>
-    <div class="modal-actions" style="align-items:center">
+    ${errorMsg && html`<div class="caption" style="color:#ff453a;margin-bottom:6px">${errorMsg}</div>`}
+    <div class="modal-actions" style="align-items:center;flex-wrap:wrap">
       <button class="btn" onClick=${() => add(true)}><${Icon} name="folder.badge.plus" /> ${t('Ordner …')}</button>
       <button class="btn" onClick=${() => add(false)}><${Icon} name="doc.badge.plus" /> ${t('Datei …')}</button>
+      <button class="btn" title=${defaultZotero.valid ? t('Standard-Zotero-Bibliothek (~/Zotero) verknüpfen') : t('Zotero-Datenordner wählen')}
+        onClick=${async () => {
+          if (defaultZotero.valid && !entries.some(e => e.kind === 'zotero' && e.expandedPath === defaultZotero.directory)) {
+            await addZotero(defaultZotero);
+          } else {
+            await addZotero(await api.zoteroPickDirectory());
+          }
+        }}><${Icon} name="books.vertical" /> ${t('Zotero …')}</button>
       <button class="icon-button" title=${t('Freigaben.txt im Texteditor öffnen')} onClick=${() => api.aiEditSources(agentId)}><${Icon} name="doc.text" /></button>
       <span style="flex:1"></span>
       <button class="btn primary" onClick=${onClose}>${t('Fertig')}</button>

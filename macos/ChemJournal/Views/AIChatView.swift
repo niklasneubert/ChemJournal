@@ -190,9 +190,15 @@ private struct SharedSourcesSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var entries: [AIJournalWorkspace.SharedSourceEntry] = []
+    @State private var zoteroMeta: [UUID: (stats: ZoteroLibrary.Stats?, collections: [ZoteroLibrary.Collection])] = [:]
     @State private var errorMessage: String?
 
     private var activeCount: Int { entries.filter(\.isEnabled).count }
+    private var defaultZoteroAvailable: Bool { ZoteroLibrary.isValidLibrary(ZoteroLibrary.defaultDirectory) }
+    private var defaultZoteroAlreadyLinked: Bool {
+        let p = ZoteroLibrary.defaultDirectory.standardizedFileURL.path
+        return entries.contains { $0.kind == .zotero && $0.expandedPath == p }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -239,11 +245,11 @@ private struct SharedSourcesSheet: View {
                                     .help(entry.isEnabled ? "Zugriff erlaubt – klicken zum Entziehen" : "Zugriff entzogen – klicken zum Zulassen")
                                     .onChange(of: entry.isEnabled) { _, _ in save() }
 
-                                Image(systemName: entry.isDirectory ? "folder.fill" : "doc.fill")
+                                Image(systemName: entry.kind == .zotero ? "books.vertical.fill" : (entry.isDirectory ? "folder.fill" : "doc.fill"))
                                     .foregroundStyle(!entry.exists ? Color.orange : (entry.isEnabled ? Color.accentColor : Color.secondary))
                                     .frame(width: 18)
 
-                                VStack(alignment: .leading, spacing: 1) {
+                                VStack(alignment: .leading, spacing: 2) {
                                     HStack(spacing: 6) {
                                         Text(entry.displayName)
                                             .font(.callout.weight(.medium))
@@ -262,11 +268,38 @@ private struct SharedSourcesSheet: View {
                                                 .foregroundStyle(.secondary)
                                         }
                                     }
-                                    Text(entry.shortPath)
-                                        .font(.caption2)
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(1)
-                                        .truncationMode(.middle)
+                                    if entry.kind == .zotero, let stats = zoteroMeta[entry.id]?.stats {
+                                        Text("\(entry.shortPath) · \(stats.publications) Einträge · \(stats.pdfs) PDFs")
+                                            .font(.caption2)
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
+                                            .truncationMode(.middle)
+                                    } else {
+                                        Text(entry.shortPath)
+                                            .font(.caption2)
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
+                                            .truncationMode(.middle)
+                                    }
+                                    if entry.kind == .zotero, let cols = zoteroMeta[entry.id]?.collections, !cols.isEmpty {
+                                        Picker("Sammlung", selection: Binding<String>(
+                                            get: { entry.collectionKey ?? "" },
+                                            set: { newKey in
+                                                entry.collectionKey = newKey.isEmpty ? nil : newKey
+                                                save()
+                                            }
+                                        )) {
+                                            Text("Alle Sammlungen").tag("")
+                                            ForEach(cols) { col in
+                                                Text("\(col.displayPath) (\(col.itemCount))").tag(col.key)
+                                            }
+                                        }
+                                        .pickerStyle(.menu)
+                                        .controlSize(.mini)
+                                        .labelsHidden()
+                                        .frame(maxWidth: 280, alignment: .leading)
+                                        .padding(.top, 2)
+                                    }
                                 }
 
                                 Spacer(minLength: 4)
@@ -324,6 +357,21 @@ private struct SharedSourcesSheet: View {
                 Button { pick(directories: false) } label: {
                     Label("Datei …", systemImage: "doc.badge.plus")
                 }
+                Menu {
+                    if defaultZoteroAvailable {
+                        Button {
+                            addZotero(directory: ZoteroLibrary.defaultDirectory)
+                        } label: {
+                            Label(defaultZoteroAlreadyLinked ? "Standard (~/Zotero) aktivieren" : "Standard-Bibliothek (~/Zotero)", systemImage: "books.vertical")
+                        }
+                        Divider()
+                    }
+                    Button { pickZoteroDirectory() } label: {
+                        Label("Zotero-Ordner wählen …", systemImage: "folder")
+                    }
+                } label: {
+                    Label("Zotero …", systemImage: "books.vertical")
+                }
                 Button {
                     do {
                         try workspace.createSourcesFileIfNeeded()
@@ -348,6 +396,52 @@ private struct SharedSourcesSheet: View {
         .onAppear {
             entries = workspace.loadSourceEntries()
             onChangeCount(activeCount)
+            refreshZoteroMetadata()
+        }
+    }
+
+    private func pickZoteroDirectory() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.prompt = String(localized: "Verknüpfen")
+        panel.message = String(localized: "Wähle deinen Zotero-Datenordner (enthält zotero.sqlite und storage/)")
+        if defaultZoteroAvailable { panel.directoryURL = ZoteroLibrary.defaultDirectory }
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        addZotero(directory: url)
+    }
+
+    private func addZotero(directory: URL) {
+        let stdURL = directory.standardizedFileURL
+        guard ZoteroLibrary.isValidLibrary(stdURL) else {
+            errorMessage = String(localized: "Im gewählten Ordner wurde keine zotero.sqlite gefunden.")
+            return
+        }
+        let p = stdURL.path
+        if let idx = entries.firstIndex(where: { $0.kind == .zotero && $0.expandedPath == p }) {
+            entries[idx].isEnabled = true
+        } else {
+            entries.append(AIJournalWorkspace.SharedSourceEntry(path: p, isEnabled: true, kind: .zotero))
+        }
+        save()
+        refreshZoteroMetadata()
+    }
+
+    private func refreshZoteroMetadata() {
+        let zoteroEntries = entries.filter { $0.kind == .zotero && $0.exists }
+        guard !zoteroEntries.isEmpty else { return }
+        Task.detached(priority: .userInitiated) {
+            var loaded: [UUID: (stats: ZoteroLibrary.Stats?, collections: [ZoteroLibrary.Collection])] = [:]
+            for entry in zoteroEntries {
+                let url = URL(fileURLWithPath: entry.expandedPath)
+                let stats = try? ZoteroLibrary.stats(in: url)
+                let cols = (try? ZoteroLibrary.listCollections(in: url)) ?? []
+                loaded[entry.id] = (stats, cols)
+            }
+            await MainActor.run {
+                for (k, v) in loaded { zoteroMeta[k] = v }
+            }
         }
     }
 

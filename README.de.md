@@ -27,10 +27,10 @@ Die aktuelle Version gibt es unter **[Releases](../../releases/latest)** – was
 
 | System | Version | Datei |
 |---|---|---|
-| macOS 15 (Sequoia) oder neuer, Apple-Chip und Intel | 1.6.2 | [`ChemJournal-1.6.2-macOS.dmg`](https://github.com/niklasneubert/ChemJournal/releases/download/v1.6.2/ChemJournal-1.6.2-macOS.dmg) |
-| Linux x86_64 (die meisten PCs) | 1.6.2 | [`ChemJournal-1.6.2-x86_64.AppImage`](https://github.com/niklasneubert/ChemJournal/releases/download/v1.6.2/ChemJournal-1.6.2-x86_64.AppImage) |
-| Linux ARM64 | 1.6.2 | [`ChemJournal-1.6.2-arm64.AppImage`](https://github.com/niklasneubert/ChemJournal/releases/download/v1.6.2/ChemJournal-1.6.2-arm64.AppImage) |
-| Linux als Archiv | 1.6.2 | [`ChemJournal-1.6.2-x64.tar.gz`](https://github.com/niklasneubert/ChemJournal/releases/download/v1.6.2/ChemJournal-1.6.2-x64.tar.gz) / [`ChemJournal-1.6.2-arm64.tar.gz`](https://github.com/niklasneubert/ChemJournal/releases/download/v1.6.2/ChemJournal-1.6.2-arm64.tar.gz) |
+| macOS 15 (Sequoia) oder neuer, Apple-Chip und Intel | 1.6.3 | [`ChemJournal-1.6.3-macOS.dmg`](https://github.com/niklasneubert/ChemJournal/releases/download/v1.6.3/ChemJournal-1.6.3-macOS.dmg) |
+| Linux x86_64 (die meisten PCs) | 1.6.3 | [`ChemJournal-1.6.3-x86_64.AppImage`](https://github.com/niklasneubert/ChemJournal/releases/download/v1.6.3/ChemJournal-1.6.3-x86_64.AppImage) |
+| Linux ARM64 | 1.6.3 | [`ChemJournal-1.6.3-arm64.AppImage`](https://github.com/niklasneubert/ChemJournal/releases/download/v1.6.3/ChemJournal-1.6.3-arm64.AppImage) |
+| Linux als Archiv | 1.6.3 | [`ChemJournal-1.6.3-x64.tar.gz`](https://github.com/niklasneubert/ChemJournal/releases/download/v1.6.3/ChemJournal-1.6.3-x64.tar.gz) / [`ChemJournal-1.6.3-arm64.tar.gz`](https://github.com/niklasneubert/ChemJournal/releases/download/v1.6.3/ChemJournal-1.6.3-arm64.tar.gz) |
 
 **macOS:** .dmg öffnen und ChemJournal in den Ordner *Programme* ziehen. Die App ist nicht von Apple beglaubigt
 (dafür bräuchte es ein kostenpflichtiges Entwicklerkonto). Beim ersten Start blockiert macOS sie deshalb einmal:
@@ -39,8 +39,8 @@ Die aktuelle Version gibt es unter **[Releases](../../releases/latest)** – was
 **Linux:** AppImage ausführbar machen und starten, keine Installation nötig:
 
 ```bash
-chmod +x ChemJournal-1.6.2-x86_64.AppImage
-./ChemJournal-1.6.2-x86_64.AppImage
+chmod +x ChemJournal-1.6.3-x86_64.AppImage
+./ChemJournal-1.6.3-x86_64.AppImage
 ```
 
 Zum Ausprobieren mit Daten: einen der [Beispiel-Ansätze](examples/) über

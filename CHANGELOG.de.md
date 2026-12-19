@@ -2,6 +2,30 @@
 
 🇬🇧 [English version](CHANGELOG.md)
 
+## 1.6.3 – 19. Dezember 2026 (macOS und Linux)
+
+### Zotero-Bibliotheksintegration
+
+- **Lokale Zotero-Bibliotheken direkt in „Freigaben verwalten“ verknüpfen:** Über **Zotero …** lässt sich die
+  Standard-Bibliothek (`~/Zotero`) mit einem Klick verbinden oder ein beliebiger Zotero-Datenordner (mit
+  `zotero.sqlite` und `storage/`) wählen. Jeder Eintrag zeigt live die Anzahl der Publikationen und PDFs,
+  lässt sich per Schalter einzeln **zulassen** oder **entziehen** und bietet einen **Sammlungs-Picker**
+  (*Alle Sammlungen* oder gezielt eine Sammlung inkl. aller Untersammlungen).
+- **100 % offline & strikt schreibgeschützt:** Vor jeder Abfrage werden `zotero.sqlite` samt `-wal` / `-shm` in ein
+  privates Temp-Verzeichnis kopiert, read-only geöffnet (`SQLite3` auf macOS, integriertes `node:sqlite` auf Linux)
+  und sofort wieder gelöscht – eine laufende Zotero-Instanz wird niemals gesperrt oder verändert. Bei Freigabe der
+  gesamten Bibliothek wird `storage/` mit freigegeben; bei einer einzelnen Sammlung bleibt das übrige
+  `storage/`-Verzeichnis verborgen.
+- **Neues natives KI-Werkzeug `zotero` (für Claude Code, Codex & Antigravity):**
+  - `action: "collections"` listet alle Zotero-Sammlungen inkl. Hierarchiepfad und Eintragsanzahl.
+  - `action: "search"` (Standard) durchsucht Titel, Autoren, Jahr, Journal, DOI, Abstract, Tags, Sammlungen und
+    PDF-Dateinamen inkl. exaktem lokalem PDF-Pfad.
+  - `action: "fulltext"` (macOS) durchsucht zusätzlich die Volltexte der verknüpften PDFs über `ChatLiterature`.
+- **Abwärtskompatible Speicherung:** `zotero: <pfad>` (optional `| collection=<KEY>`) bzw. `# zotero-off: <pfad>`
+  in `Freigaben.txt`.
+
+---
+
 ## 1.6.2 – 19. Dezember 2026 (macOS und Linux)
 
 ### KI-Chat

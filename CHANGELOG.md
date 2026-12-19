@@ -2,6 +2,29 @@
 
 🇩🇪 [Deutsche Version](CHANGELOG.de.md)
 
+## 1.6.3 – 19 December 2026 (macOS and Linux)
+
+### Zotero library integration
+
+- **Link local Zotero libraries directly in *Manage shares*:** click **Zotero …** to connect your default
+  `~/Zotero` library with one click (or choose any custom Zotero data directory containing `zotero.sqlite` and
+  `storage/`). Each linked library displays live item/PDF counts, supports enabling or revoking access via the
+  same toggle as folders, and includes a **collection picker** (*All collections* or any specific collection
+  including sub-collections).
+- **100 % offline, strictly read-only snapshot access:** every query copies `zotero.sqlite` (plus `-wal` / `-shm`)
+  to a private temporary directory, opens it read-only (`SQLite3` on macOS, built-in `node:sqlite` on Linux), and
+  immediately deletes the copy – a running Zotero instance is never locked or modified. Whole-library links also
+  expose `storage/` for direct reading; single-collection links keep unrelated PDF folders hidden.
+- **New native AI lab tool `zotero` (for Claude Code, Codex & Antigravity):**
+  - `action: "collections"` lists all Zotero collections with hierarchy paths and item counts.
+  - `action: "search"` (default) searches titles, authors, years, journals, DOIs, abstracts, tags, collections and
+    PDF filenames, returning exact bibliographic metadata and local PDF paths.
+  - `action: "fulltext"` (macOS) additionally searches inside the linked PDF full texts via `ChatLiterature`.
+- **Backward-compatible storage:** saved in `Freigaben.txt` as `zotero: <path>` (optional `| collection=<KEY>`)
+  and `# zotero-off: <path>` when revoked.
+
+---
+
 ## 1.6.2 – 19 December 2026 (macOS and Linux)
 
 ### AI chat

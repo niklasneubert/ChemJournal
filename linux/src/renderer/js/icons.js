@@ -81,6 +81,7 @@ const paths = {
   'grip.horizontal': '<path d="M5 9h14M5 15h14" opacity="0.6"/>',
   'archivebox': '<rect x="3" y="4" width="18" height="4.5" rx="1"/><path d="M4.5 8.5V19a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5V8.5M9.5 12.5h5"/>',
   'folder.badge.gearshape': '<path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2.5h7.5A2.5 2.5 0 0 1 21 10v2M21 16a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM13 17.5H5.5A2.5 2.5 0 0 1 3 15V7.5"/>',
+  'books.vertical': '<rect x="4" y="4" width="4" height="16" rx="1"/><rect x="10" y="6" width="4" height="14" rx="1"/><path d="M16 5l3 14-3 1-3-14z"/>',
   'xmark.circle.fill': '<circle cx="12" cy="12" r="10" fill="currentColor" stroke="none"/><path d="M8.5 8.5l7 7M15.5 8.5l-7 7" stroke="#fff" stroke-width="2.1"/>',
   'action.scale': '<path d="M5 3H11M6.2 3V9.4L2.5 18.4C2 19.8 2.8 21 4.3 21H11.9C13.4 21 14.2 19.8 13.7 18.4L10 9.4V3"/><path d="M3.9 16.3H12.3" stroke-width="1.3"/><path d="M19 3.5V20.5M16.3 6.2L19 3.5L21.7 6.2M16.3 17.8L19 20.5L21.7 17.8"/>',
   'method.column': '<path d="M7.2 2.5H16.8M8.6 2.5V15.4L12 18.8L15.4 15.4V2.5M12 18.8V22M9.4 20.4H14.6"/><rect x="9.9" y="6" width="4.2" height="2.7" fill="currentColor" stroke="none"/><rect x="9.9" y="11.2" width="4.2" height="2" fill="currentColor" stroke="none"/>',
