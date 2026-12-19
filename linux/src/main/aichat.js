@@ -335,6 +335,58 @@ class AIChatManager {
     return id === ORIGINAL_ID ? path.join(this.baseDir(agentId), 'Gespräch.json') : path.join(this.baseDir(agentId), `${id}.json`);
   }
 
+  loadSourceEntries(agentId) {
+    const file = this.sourcesFile(agentId);
+    if (!fs.existsSync(file)) return [];
+    const home = os.homedir();
+    const out = [];
+    const seen = new Set();
+    for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+      let enabled = true;
+      let rawPath = trimmed;
+      if (/^#\s*off:/i.test(trimmed)) {
+        enabled = false;
+        rawPath = trimmed.replace(/^#\s*off:\s*/i, '').trim();
+      } else if (trimmed.startsWith('#')) {
+        continue;
+      }
+      if (!rawPath) continue;
+      const expanded = path.resolve(rawPath.replace(/^~/, home));
+      if (seen.has(expanded)) continue;
+      seen.add(expanded);
+      let exists = false, isDirectory = false;
+      try {
+        const st = fs.statSync(expanded);
+        exists = true;
+        isDirectory = st.isDirectory();
+      } catch (_) { /* fehlt */ }
+      const shortPath = expanded.startsWith(home + path.sep) ? '~' + expanded.slice(home.length) : rawPath;
+      out.push({ path: rawPath, expandedPath: expanded, shortPath, name: path.basename(expanded) || rawPath, isEnabled: enabled, exists, isDirectory });
+    }
+    return out;
+  }
+
+  saveSourceEntries(agentId, entries) {
+    const home = os.homedir();
+    const lines = [
+      '# Ein absoluter Datei- oder Ordnerpfad pro Zeile. ~ steht für deinen Benutzerordner.',
+      '# Einträge mit "# off:" sind deaktiviert (Berechtigung entzogen).',
+    ];
+    const seen = new Set();
+    for (const entry of (entries || [])) {
+      const raw = String(entry && entry.path || '').trim();
+      if (!raw) continue;
+      const expanded = path.resolve(raw.replace(/^~/, home));
+      if (seen.has(expanded)) continue;
+      seen.add(expanded);
+      lines.push(entry.isEnabled ? raw : `# off: ${raw}`);
+    }
+    writeAtomic(this.sourcesFile(agentId), lines.join('\n') + '\n');
+    return this.loadSourceEntries(agentId);
+  }
+
   createSourcesFileIfNeeded(agentId) {
     const file = this.sourcesFile(agentId);
     if (fs.existsSync(file)) return file;

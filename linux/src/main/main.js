@@ -399,6 +399,15 @@ function registerIPC() {
   ipcMain.handle('aichat:saveConversations', (_e, agentId, idx) => aiChat.saveConversations(agentId, idx));
   ipcMain.handle('aichat:loadChat', (_e, agentId, id) => aiChat.loadChat(agentId, id));
   ipcMain.handle('aichat:saveChat', (_e, agentId, id, data) => { aiChat.saveChat(agentId, id, data); return true; });
+  ipcMain.handle('aichat:listSources', (_e, agentId) => aiChat.loadSourceEntries(agentId));
+  ipcMain.handle('aichat:saveSources', (_e, agentId, entries) => aiChat.saveSourceEntries(agentId, entries));
+  ipcMain.handle('aichat:pickSources', async (_e, directories) => {
+    const r = await dialog.showOpenDialog(mainWindow, {
+      title: directories ? t('Ordner für KI-Assistent freigeben') : t('Dateien für KI-Assistent freigeben'),
+      properties: [directories ? 'openDirectory' : 'openFile', 'multiSelections'],
+    });
+    return r.canceled ? [] : r.filePaths;
+  });
   ipcMain.handle('aichat:editSources', (_e, agentId) => {
     try {
       const file = aiChat.createSourcesFileIfNeeded(agentId);

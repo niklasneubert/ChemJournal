@@ -91,6 +91,85 @@ extension AIJournalWorkspace {
         defaults.set(allowed, forKey: allowShellForSharedFilesKey)
     }
 
+    struct SharedSourceEntry: Identifiable, Equatable {
+        let id: UUID
+        var path: String
+        var isEnabled: Bool
+
+        init(id: UUID = UUID(), path: String, isEnabled: Bool = true) {
+            self.id = id
+            self.path = path
+            self.isEnabled = isEnabled
+        }
+
+        var expandedPath: String { (path as NSString).expandingTildeInPath }
+        var displayName: String {
+            let name = URL(fileURLWithPath: expandedPath).lastPathComponent
+            return name.isEmpty ? path : name
+        }
+        var isDirectory: Bool {
+            var isDir: ObjCBool = false
+            return FileManager.default.fileExists(atPath: expandedPath, isDirectory: &isDir) && isDir.boolValue
+        }
+        var exists: Bool {
+            FileManager.default.fileExists(atPath: expandedPath)
+        }
+        var shortPath: String {
+            let home = AIAgentPaths.realHome.path
+            if expandedPath.hasPrefix(home + "/") {
+                return "~" + expandedPath.dropFirst(home.count)
+            }
+            return path
+        }
+    }
+
+    static let disabledPrefix = "# off:"
+
+    /// Liest alle aktiven und pausierten Einträge aus `Freigaben.txt`.
+    func loadSourceEntries() -> [SharedSourceEntry] {
+        guard let text = try? String(contentsOf: sourcesFile, encoding: .utf8) else { return [] }
+        var entries: [SharedSourceEntry] = []
+        var seen = Set<String>()
+        for line in text.components(separatedBy: .newlines) {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            guard !trimmed.isEmpty else { continue }
+            let enabled: Bool
+            let rawPath: String
+            if trimmed.lowercased().hasPrefix(Self.disabledPrefix) {
+                enabled = false
+                rawPath = trimmed.dropFirst(Self.disabledPrefix.count).trimmingCharacters(in: .whitespaces)
+            } else if trimmed.hasPrefix("#") {
+                continue
+            } else {
+                enabled = true
+                rawPath = trimmed
+            }
+            guard !rawPath.isEmpty else { continue }
+            let key = (rawPath as NSString).expandingTildeInPath
+            guard seen.insert(key).inserted else { continue }
+            entries.append(SharedSourceEntry(path: rawPath, isEnabled: enabled))
+        }
+        return entries
+    }
+
+    /// Speichert Einträge abwärtskompatibel in `Freigaben.txt` (`# off: <pfad>` entzieht die Berechtigung ohne Löschen).
+    func saveSourceEntries(_ entries: [SharedSourceEntry]) throws {
+        var lines = [
+            "# Ein absoluter Datei- oder Ordnerpfad pro Zeile. ~ steht für deinen Benutzerordner.",
+            "# Einträge mit '# off:' sind deaktiviert (Berechtigung entzogen).",
+        ]
+        var seen = Set<String>()
+        for entry in entries {
+            let raw = entry.path.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !raw.isEmpty else { continue }
+            let key = (raw as NSString).expandingTildeInPath
+            guard seen.insert(key).inserted else { continue }
+            lines.append(entry.isEnabled ? raw : "\(Self.disabledPrefix) \(raw)")
+        }
+        try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+        try Data((lines.joined(separator: "\n") + "\n").utf8).write(to: sourcesFile, options: .atomic)
+    }
+
     var sourcesFile: URL { base.appending(path: "Freigaben.txt") }
 
     func createSourcesFileIfNeeded() throws {

@@ -6,7 +6,7 @@
 // - Überlaufsichere Blasen & MathJax-Formeln
 import { html, CJ, api, t, useState, useEffect, useRef, uuid } from './lib.js';
 import { Icon } from './icons.js';
-import { ask } from './ui.js';
+import { ask, Sheet } from './ui.js';
 
 const ORIGINAL_ID = '72473B04-F674-4D7B-AAE6-634C588CBF13';
 
@@ -29,6 +29,8 @@ export function AIChatTab({ agentId = 'antigravity', aiSettings, onUpdateAISetti
   const [chat, setChat] = useState({ session: null, digest: null, messages: [], draft: '' });
   const [isRunning, setIsRunning] = useState(false);
   const [mediaMap, setMediaMap] = useState({});
+  const [showSources, setShowSources] = useState(false);
+  const [activeSourceCount, setActiveSourceCount] = useState(0);
   const scrollRef = useRef(null);
   const composerRef = useRef(null);
   const chatRef = useRef(chat);
@@ -47,6 +49,7 @@ export function AIChatTab({ agentId = 'antigravity', aiSettings, onUpdateAISetti
 
   useEffect(() => {
     api.aiListAgents().then(setAgents);
+    api.aiListSources(agentId).then(list => setActiveSourceCount((list || []).filter(x => x.isEnabled).length));
     api.aiListConversations(agentId).then(idx => {
       setIndex(idx);
       return api.aiLoadChat(agentId, idx.selected);
@@ -236,8 +239,8 @@ export function AIChatTab({ agentId = 'antigravity', aiSettings, onUpdateAISetti
         })}
       </div>
       <div class="ai-sidebar-footer">
-        <button class="link-button" disabled=${!caps.sharedFiles} onClick=${() => api.aiEditSources(agentId)}>
-          <${Icon} name="folder.badge.gearshape" /> ${t('Freigaben bearbeiten …')}
+        <button class="link-button" disabled=${!caps.sharedFiles} onClick=${() => setShowSources(true)}>
+          <${Icon} name="folder.badge.gearshape" /> ${activeSourceCount > 0 ? t('Freigaben ({0}) …', activeSourceCount) : t('Freigaben bearbeiten …')}
         </button>
         <label class="ai-shell-toggle" title=${t('Erlaubt run_command, Shell und Python nur zum Auflisten freigegebener Ordner, Entpacken in Temp/Scratch und Auslesen/Plotten (inkl. Bruker fid/1r). Originaldateien bleiben unverändert.')}>
           <input type="checkbox" disabled=${!caps.sharedFiles} checked=${caps.allowShell === true}
@@ -286,5 +289,74 @@ export function AIChatTab({ agentId = 'antigravity', aiSettings, onUpdateAISetti
         </div>
       </div>
     </div>
+    ${showSources && html`<${SharedSourcesModal} agentId=${agentId} agentTitle=${agentInfo.title} onClose=${() => setShowSources(false)} onCount=${setActiveSourceCount} />`}
   </div>`;
+}
+
+function SharedSourcesModal({ agentId, agentTitle, onClose, onCount }) {
+  const [entries, setEntries] = useState([]);
+  useEffect(() => {
+    api.aiListSources(agentId).then(list => {
+      const arr = list || [];
+      setEntries(arr);
+      onCount(arr.filter(x => x.isEnabled).length);
+    });
+  }, [agentId]);
+
+  const persist = async next => {
+    const saved = await api.aiSaveSources(agentId, next);
+    const arr = saved || [];
+    setEntries(arr);
+    onCount(arr.filter(x => x.isEnabled).length);
+  };
+  const toggle = p => persist(entries.map(e => (e.expandedPath === p ? { ...e, isEnabled: !e.isEnabled } : e)));
+  const remove = p => persist(entries.filter(e => e.expandedPath !== p));
+  const add = async dirs => {
+    const picked = await api.aiPickSources(dirs);
+    if (!picked || !picked.length) return;
+    const next = entries.slice();
+    for (const p of picked) {
+      const existing = next.find(e => e.expandedPath === p);
+      if (existing) existing.isEnabled = true;
+      else next.push({ path: p, expandedPath: p, isEnabled: true });
+    }
+    await persist(next);
+  };
+  const activeCount = entries.filter(e => e.isEnabled).length;
+
+  return html`<${Sheet} onClose=${onClose} width=${520}>
+    <div style="display:flex;align-items:baseline;gap:8px;margin-bottom:4px">
+      <div style="flex:1">
+        <div class="title2" style="font-weight:700;font-size:17px">${t('Freigaben verwalten')}</div>
+        <div class="caption secondary">${t('Ordner und Dateien, auf die {0} zugreifen darf. Per Schalter zulassen oder entziehen.', agentTitle)}</div>
+      </div>
+      <span class=${'ai-src-pill' + (activeCount > 0 ? ' active' : '')}>${t('{0} aktiv', activeCount)}</span>
+    </div>
+    <div class="ai-src-list">
+      ${entries.length === 0 && html`<div class="ai-src-empty secondary">
+        <div>${t('Noch keine Ordner oder Dateien freigegeben.')}</div>
+        <div class="caption">${t('Wähle unten einen Ordner oder eine Datei aus – keine Pfadangabe nötig.')}</div>
+      </div>`}
+      ${entries.map(e => html`<div key=${e.expandedPath} class=${'ai-src-row' + (e.isEnabled ? '' : ' disabled')}>
+        <input type="checkbox" checked=${e.isEnabled} title=${e.isEnabled ? t('Zugriff erlaubt – klicken zum Entziehen') : t('Zugriff entzogen – klicken zum Zulassen')} onChange=${() => toggle(e.expandedPath)} />
+        <span class=${'ai-src-icon' + (!e.exists ? ' missing' : '')}><${Icon} name=${e.isDirectory ? 'folder' : 'doc.text'} /></span>
+        <div class="ai-src-info">
+          <div class="ai-src-name">
+            <span>${e.name}</span>
+            ${!e.exists ? html`<span class="ai-src-tag missing">${t('fehlt')}</span>` : (!e.isEnabled ? html`<span class="ai-src-tag">${t('entzogen')}</span>` : null)}
+          </div>
+          <div class="caption2 secondary ai-src-path">${e.shortPath}</div>
+        </div>
+        <button type="button" class="icon-button" disabled=${!e.exists} title=${t('Im Dateimanager zeigen')} onClick=${() => api.showItem(e.expandedPath)}><${Icon} name="magnifyingglass" /></button>
+        <button type="button" class="icon-button" title=${t('Aus Liste entfernen')} onClick=${() => remove(e.expandedPath)}><${Icon} name="trash" /></button>
+      </div>`)}
+    </div>
+    <div class="modal-actions" style="align-items:center">
+      <button class="btn" onClick=${() => add(true)}><${Icon} name="folder.badge.plus" /> ${t('Ordner …')}</button>
+      <button class="btn" onClick=${() => add(false)}><${Icon} name="doc.badge.plus" /> ${t('Datei …')}</button>
+      <button class="icon-button" title=${t('Freigaben.txt im Texteditor öffnen')} onClick=${() => api.aiEditSources(agentId)}><${Icon} name="doc.text" /></button>
+      <span style="flex:1"></span>
+      <button class="btn primary" onClick=${onClose}>${t('Fertig')}</button>
+    </div>
+  <//>`;
 }

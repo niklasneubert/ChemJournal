@@ -479,4 +479,33 @@ struct GeminiConversationTests {
         let thumbCombined = try #require(PDFManager.previewThumbnail(for: combined))
         #expect(thumbCombined.pageCount == thumb1.pageCount + (PDFManager.previewThumbnail(for: d2)?.pageCount ?? 0))
     }
+
+    @Test func sharedSourcesEntriesSupportEnableDisableRoundTrip() throws {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appending(path: "SharedSourcesTest-" + UUID().uuidString)
+        defer { try? fm.removeItem(at: dir) }
+        let folderA = dir.appending(path: "OrdnerA")
+        let folderB = dir.appending(path: "OrdnerB")
+        try fm.createDirectory(at: folderA, withIntermediateDirectories: true)
+        try fm.createDirectory(at: folderB, withIntermediateDirectories: true)
+
+        let space = AIJournalWorkspace(base: dir.appending(path: "agent"), providerProjects: dir.appending(path: "registry"))
+        try space.prepare(for: .claudeCode)
+
+        let entries = [
+            AIJournalWorkspace.SharedSourceEntry(path: folderA.path, isEnabled: true),
+            AIJournalWorkspace.SharedSourceEntry(path: folderB.path, isEnabled: false),
+        ]
+        try space.saveSourceEntries(entries)
+
+        let reloaded = space.loadSourceEntries()
+        #expect(reloaded.count == 2)
+        #expect(reloaded[0].path == folderA.path && reloaded[0].isEnabled == true)
+        #expect(reloaded[1].path == folderB.path && reloaded[1].isEnabled == false)
+
+        // Nur aktive Ordner werden für den Agenten freigegeben
+        let sources = try space.sourcesForTurn()
+        defer { sources.cleanUp() }
+        #expect(sources.folders == [folderA.resolvingSymlinksInPath()])
+    }
 }

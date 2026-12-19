@@ -17,6 +17,10 @@
   - Native ChemJournal-Laborwerkzeuge erlauben (strikt nur JSON-Protokoll, kein Shell/MCP)
   - Shell / Python für Auswertung freigegebener Dateien erlauben (Opt-in, Standard AUS, gesperrt ohne Dateifreigabe)
   - Lokale Bilder & Plots inline im Chat anzeigen
+- **Kompakte grafische Freigaben-Verwaltung:** Ein Klick auf **Freigaben bearbeiten …** öffnet ein übersichtliches
+  Fenster, in dem Ordner und Dateien direkt per Auswahldialog hinzugefügt werden (keine Pfadangabe nötig) und sich
+  per Schalter einzeln **zulassen** oder **entziehen** lassen (abwärtskompatibel als `# off: <pfad>` in
+  `Freigaben.txt`). Fehlende Pfade werden markiert; Einträge lassen sich im Dateimanager anzeigen oder entfernen.
 - **CLI-Leitplanken für alle drei Agenten:**
   - **Claude Code:** `--tools ""` ohne Freigaben; `--tools "Read,Glob,Grep" --add-dir …` mit Ordnerfreigaben;
     `--tools "Read,Glob,Grep,Bash"` + `--disallowedTools` (`rm`, `rmdir`, `sudo`, `chmod`, `chown`, `curl`, `wget`,

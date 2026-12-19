@@ -17,6 +17,10 @@
   - Native ChemJournal lab tools (JSON protocol only, no Shell/MCP)
   - Shell / Python for analyzing shared files (opt-in, default off, disabled when shared files are off)
   - Inline local images & plots in chat
+- **Compact graphical shared-sources manager:** clicking **Manage shares** opens a compact sheet where folders and
+  files are added via native pickers (no manual path typing), individually enabled or revoked via toggles (stored
+  backward-compatibly as `# off: <path>` in `Freigaben.txt`), revealed in the file manager, or removed. Missing
+  paths are clearly marked.
 - **Enforced CLI guardrails across all agents:**
   - **Claude Code:** `--tools ""` without folders; `--tools "Read,Glob,Grep" --add-dir …` with shared folders;
     `--tools "Read,Glob,Grep,Bash"` + `--disallowedTools` (`rm`, `rmdir`, `sudo`, `chmod`, `chown`, `curl`, `wget`,

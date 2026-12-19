@@ -91,3 +91,27 @@ test('1.6.2: allowedImageRoots respektiert inlineImages & enthält ~/.claude und
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('1.6.2: Freigaben-Einträge unterstützen Zulassen & Entziehen (# off:)', () => {
+  const { AIChatManager } = require('../src/main/aichat');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cj-sources-'));
+  try {
+    const fA = path.join(dir, 'OrdnerA');
+    const fB = path.join(dir, 'OrdnerB');
+    fs.mkdirSync(fA);
+    fs.mkdirSync(fB);
+    const mgr = new AIChatManager({ getPath: () => dir }, {});
+    const saved = mgr.saveSourceEntries('claudeCode', [
+      { path: fA, isEnabled: true },
+      { path: fB, isEnabled: false },
+    ]);
+    assert.equal(saved.length, 2);
+    assert.equal(saved[0].isEnabled, true);
+    assert.equal(saved[1].isEnabled, false);
+    const active = mgr.loadSources('claudeCode');
+    assert.deepEqual(active.folders, [fs.realpathSync(fA)]);
+    if (active.copies) fs.rmSync(active.copies, { recursive: true, force: true });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

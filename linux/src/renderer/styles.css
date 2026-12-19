@@ -555,3 +555,18 @@ select.field { padding: 0 4px; }
 .pdf-preview-arrows { display: inline-flex; gap: 2px; }
 .pdf-preview-arrows button { border: 0; background: rgba(128,128,128,.16); color: var(--text); width: 18px; height: 18px; border-radius: 4px; cursor: pointer; line-height: 1; padding: 0; font-size: 13px; }
 .pdf-preview-arrows button:disabled { opacity: .3; cursor: default; }
+
+/* Kompakte Freigaben-Verwaltung (1.6.2) */
+.ai-src-pill { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: rgba(128,128,128,.16); color: var(--secondary, #888); }
+.ai-src-pill.active { background: rgba(10,132,255,.16); color: var(--accent, #0a84ff); }
+.ai-src-list { display: flex; flex-direction: column; gap: 6px; min-height: 140px; max-height: 280px; overflow-y: auto; margin: 10px 0; padding: 2px 0; }
+.ai-src-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 140px; text-align: center; }
+.ai-src-row { display: flex; align-items: center; gap: 9px; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--sep, rgba(128,128,128,.2)); background: var(--field-bg, var(--panel-bg)); }
+.ai-src-row.disabled { opacity: .68; background: rgba(128,128,128,.06); }
+.ai-src-icon { color: var(--accent, #0a84ff); display: inline-flex; flex-shrink: 0; }
+.ai-src-icon.missing { color: #ff9500; }
+.ai-src-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.ai-src-name { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; }
+.ai-src-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-src-tag { font-size: 10.5px; padding: 1px 5px; border-radius: 999px; background: rgba(128,128,128,.18); }
+.ai-src-tag.missing { background: rgba(255,149,0,.18); color: #ff9500; font-weight: 600; }

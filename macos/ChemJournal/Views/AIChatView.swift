@@ -100,6 +100,8 @@ private struct GeminiChatWindowContent: View {
     @State private var renameTarget: UUID?
     @State private var enteredName = ""
     @State private var showingRename = false
+    @State private var showingSources = false
+    @State private var activeSourceCount = 0
 
     private var agent: AIAgent { chats.current.agent }
 
@@ -124,12 +126,11 @@ private struct GeminiChatWindowContent: View {
                 }
                 Divider()
                 Button {
-                    do {
-                        let space = chats.current.workspace
-                        try space.createSourcesFileIfNeeded()
-                        guard NSWorkspace.shared.open(space.sourcesFile) else { throw CocoaError(.fileReadUnknown) }
-                    } catch { sourceError = error.localizedDescription }
-                } label: { Label("Freigaben bearbeiten …", systemImage: "folder.badge.gearshape") }
+                    showingSources = true
+                } label: {
+                    Label(activeSourceCount > 0 ? "Freigaben (\(activeSourceCount)) …" : "Freigaben bearbeiten …",
+                          systemImage: "folder.badge.gearshape")
+                }
                 .padding(.horizontal)
                 Toggle("Shell / Python für Auswertung freigegebener Dateien erlauben", isOn: Binding(
                     get: { allowShellForSharedFiles },
@@ -144,9 +145,17 @@ private struct GeminiChatWindowContent: View {
                     .help("Erlaubt Shell/Python für \(agent.title) ausschließlich zum Auflisten freigegebener Ordner, Entpacken von Archiven in ein temporäres Verzeichnis sowie Auslesen, Auswerten und Plotten von Dateien (inkl. binärer Rohdaten wie Bruker fid/1r). Originaldateien dürfen nicht verändert werden.")
                 if let message = sourceError ?? chats.error { Text(message).font(.caption).foregroundStyle(.red).padding(.horizontal) }
             }
-            .onAppear { allowShellForSharedFiles = agent.capabilities().allowShell }
+            .onAppear {
+                allowShellForSharedFiles = agent.capabilities().allowShell
+                activeSourceCount = chats.current.workspace.loadSourceEntries().filter(\.isEnabled).count
+            }
             .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("aiCapabilitiesChanged"))) { _ in
                 allowShellForSharedFiles = agent.capabilities().allowShell
+            }
+            .sheet(isPresented: $showingSources) {
+                SharedSourcesSheet(workspace: chats.current.workspace, agentTitle: agent.title) { count in
+                    activeSourceCount = count
+                }
             }
             .padding(.vertical).frame(minWidth: 170, idealWidth: 220, maxWidth: 320)
             AIChatView(model: chats.current).id(chats.selected).frame(minWidth: 360)
@@ -171,6 +180,206 @@ private struct GeminiChatRow: View {
         Label { Text(verbatim: title).lineLimit(1) } icon: {
             Image(systemName: model.isRunning ? "ellipsis.bubble" : "bubble.left")
         }.help(title)
+    }
+}
+
+private struct SharedSourcesSheet: View {
+    let workspace: AIJournalWorkspace
+    let agentTitle: String
+    let onChangeCount: (Int) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var entries: [AIJournalWorkspace.SharedSourceEntry] = []
+    @State private var errorMessage: String?
+
+    private var activeCount: Int { entries.filter(\.isEnabled).count }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Freigaben verwalten").font(.title3.bold())
+                    Text("Ordner und Dateien, auf die \(agentTitle) zugreifen darf. Per Schalter zulassen oder entziehen.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Text("\(activeCount) aktiv")
+                    .font(.caption.weight(.semibold).monospacedDigit())
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(activeCount > 0 ? Color.accentColor.opacity(0.16) : Color.secondary.opacity(0.14), in: Capsule())
+                    .foregroundStyle(activeCount > 0 ? Color.accentColor : Color.secondary)
+            }
+
+            Divider()
+
+            if entries.isEmpty {
+                VStack(spacing: 8) {
+                    Image(systemName: "folder.badge.plus")
+                        .font(.title2)
+                        .foregroundStyle(.secondary)
+                    Text("Noch keine Ordner oder Dateien freigegeben.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                    Text("Wähle unten einen Ordner oder eine Datei aus – keine Pfadangabe nötig.")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                }
+                .frame(maxWidth: .infinity, minHeight: 150)
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 6) {
+                        ForEach($entries) { $entry in
+                            HStack(spacing: 10) {
+                                Toggle("", isOn: $entry.isEnabled)
+                                    .toggleStyle(.switch)
+                                    .controlSize(.small)
+                                    .labelsHidden()
+                                    .help(entry.isEnabled ? "Zugriff erlaubt – klicken zum Entziehen" : "Zugriff entzogen – klicken zum Zulassen")
+                                    .onChange(of: entry.isEnabled) { _, _ in save() }
+
+                                Image(systemName: entry.isDirectory ? "folder.fill" : "doc.fill")
+                                    .foregroundStyle(!entry.exists ? Color.orange : (entry.isEnabled ? Color.accentColor : Color.secondary))
+                                    .frame(width: 18)
+
+                                VStack(alignment: .leading, spacing: 1) {
+                                    HStack(spacing: 6) {
+                                        Text(entry.displayName)
+                                            .font(.callout.weight(.medium))
+                                            .foregroundStyle(entry.isEnabled ? .primary : .secondary)
+                                            .lineLimit(1)
+                                        if !entry.exists {
+                                            Text("fehlt")
+                                                .font(.caption2.weight(.semibold))
+                                                .foregroundStyle(.orange)
+                                                .padding(.horizontal, 5)
+                                                .padding(.vertical, 1)
+                                                .background(Color.orange.opacity(0.15), in: Capsule())
+                                        } else if !entry.isEnabled {
+                                            Text("entzogen")
+                                                .font(.caption2)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                    }
+                                    Text(entry.shortPath)
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                        .truncationMode(.middle)
+                                }
+
+                                Spacer(minLength: 4)
+
+                                Button {
+                                    let url = URL(fileURLWithPath: entry.expandedPath)
+                                    NSWorkspace.shared.activateFileViewerSelecting([url])
+                                } label: {
+                                    Image(systemName: "magnifyingglass")
+                                        .font(.caption)
+                                }
+                                .buttonStyle(.borderless)
+                                .foregroundStyle(.secondary)
+                                .disabled(!entry.exists)
+                                .help("Im Finder zeigen")
+
+                                Button {
+                                    entries.removeAll { $0.id == entry.id }
+                                    save()
+                                } label: {
+                                    Image(systemName: "trash")
+                                        .font(.caption)
+                                }
+                                .buttonStyle(.borderless)
+                                .foregroundStyle(.secondary)
+                                .help("Aus Liste entfernen")
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 7)
+                            .background(
+                                RoundedRectangle(cornerRadius: 8)
+                                    .fill(entry.isEnabled ? Color(nsColor: .controlBackgroundColor) : Color.secondary.opacity(0.06))
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 8)
+                                    .strokeBorder(Color.secondary.opacity(0.16), lineWidth: 1)
+                            )
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+                .frame(minHeight: 150, maxHeight: 280)
+            }
+
+            if let errorMessage {
+                Text(errorMessage).font(.caption).foregroundStyle(.red)
+            }
+
+            Divider()
+
+            HStack(spacing: 8) {
+                Button { pick(directories: true) } label: {
+                    Label("Ordner …", systemImage: "folder.badge.plus")
+                }
+                Button { pick(directories: false) } label: {
+                    Label("Datei …", systemImage: "doc.badge.plus")
+                }
+                Button {
+                    do {
+                        try workspace.createSourcesFileIfNeeded()
+                        NSWorkspace.shared.open(workspace.sourcesFile)
+                    } catch { errorMessage = error.localizedDescription }
+                } label: {
+                    Image(systemName: "doc.plaintext")
+                }
+                .buttonStyle(.borderless)
+                .foregroundStyle(.secondary)
+                .help("Freigaben.txt im Texteditor öffnen")
+
+                Spacer()
+
+                Button("Fertig") { dismiss() }
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(16)
+        .frame(width: 520)
+        .onAppear {
+            entries = workspace.loadSourceEntries()
+            onChangeCount(activeCount)
+        }
+    }
+
+    private func pick(directories: Bool) {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = directories
+        panel.canChooseFiles = !directories
+        panel.allowsMultipleSelection = true
+        panel.prompt = String(localized: "Freigeben")
+        panel.message = directories
+            ? String(localized: "Wähle einen oder mehrere Ordner für den KI-Assistenten aus")
+            : String(localized: "Wähle eine oder mehrere Dateien für den KI-Assistenten aus")
+        guard panel.runModal() == .OK else { return }
+        for url in panel.urls {
+            let p = url.standardizedFileURL.path
+            if let idx = entries.firstIndex(where: { $0.expandedPath == p }) {
+                entries[idx].isEnabled = true
+            } else {
+                entries.append(AIJournalWorkspace.SharedSourceEntry(path: p, isEnabled: true))
+            }
+        }
+        save()
+    }
+
+    private func save() {
+        do {
+            try workspace.saveSourceEntries(entries)
+            errorMessage = nil
+            onChangeCount(activeCount)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 }
 
