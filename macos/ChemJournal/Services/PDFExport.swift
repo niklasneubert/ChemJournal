@@ -400,22 +400,51 @@ struct HTMLGenerator {
 }
 
 extension PDFManager {
-    /// Use each experiment's regular PDF, including its project, page breaks and footer.
-    func combinedPDF(_ items: [PDFExportItem]) async throws -> Data {
+    /// Rendert einen einzelnen Ansatz als reguläres PDF (inkl. Projektname, Seitenumbrüchen und Fußzeile).
+    func renderItemPDF(_ item: PDFExportItem) async throws -> Data {
+        let html = HTMLGenerator.generate(for: [item.experiment], projectName: item.project)
+        let footer = item.project.isEmpty ? item.experiment.title : item.project
+        let data: Data? = await withCheckedContinuation { continuation in
+            generatePDF(from: html, footer: footer) { continuation.resume(returning: $0) }
+        }
+        guard let data, let part = PDFDocument(data: data), part.pageCount > 0 else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        return data
+    }
+
+    /// Fügt bereits gerenderte Einzel-PDFs verlustfrei in der gegebenen Reihenfolge zusammen.
+    func combineRenderedPDFs(_ pdfDataList: [Data]) throws -> Data {
         let combined = PDFDocument()
-        for item in items {
-            let html = HTMLGenerator.generate(for: [item.experiment], projectName: item.project)
-            let footer = item.project.isEmpty ? item.experiment.title : item.project
-            let data: Data? = await withCheckedContinuation { continuation in
-                generatePDF(from: html, footer: footer) { continuation.resume(returning: $0) }
+        for data in pdfDataList {
+            guard let part = PDFDocument(data: data), part.pageCount > 0 else {
+                throw CocoaError(.fileReadCorruptFile)
             }
-            guard let data, let part = PDFDocument(data: data), part.pageCount > 0 else { throw CocoaError(.fileReadCorruptFile) }
             for i in 0..<part.pageCount {
                 guard let page = part.page(at: i) else { throw CocoaError(.fileReadCorruptFile) }
                 combined.insert(page, at: combined.pageCount)
             }
         }
-        guard combined.pageCount > 0, let result = combined.dataRepresentation() else { throw CocoaError(.fileWriteUnknown) }
+        guard combined.pageCount > 0, let result = combined.dataRepresentation() else {
+            throw CocoaError(.fileWriteUnknown)
+        }
         return result
+    }
+
+    /// Erzeugt ein Vorschaubild der ersten Seite sowie die Seitenanzahl eines gerenderten PDFs.
+    static func previewThumbnail(for pdfData: Data, maxSize: NSSize = NSSize(width: 280, height: 396)) -> (image: NSImage, pageCount: Int)? {
+        guard let doc = PDFDocument(data: pdfData), let page = doc.page(at: 0) else { return nil }
+        let image = page.thumbnail(of: maxSize, for: .cropBox)
+        return (image, doc.pageCount)
+    }
+
+    /// Use each experiment's regular PDF, including its project, page breaks and footer.
+    func combinedPDF(_ items: [PDFExportItem]) async throws -> Data {
+        var rendered: [Data] = []
+        rendered.reserveCapacity(items.count)
+        for item in items {
+            rendered.append(try await renderItemPDF(item))
+        }
+        return try combineRenderedPDFs(rendered)
     }
 }

@@ -30,7 +30,11 @@
 - **Multi-select directly in the sidebar:** click the new **Select** button (`checkmark.circle`) in the sidebar
   toolbar (or right-click an experiment → *Mark for PDF export*) to pick multiple experiments in exact order.
   Selected experiments show numbered order badges (`1`, `2`, …); a bottom action bar provides **All**, **Clear**,
-  **Done**, and **Export as PDF** to generate a single combined PDF without going through the menu bar.
+  **Done**, and **Export as PDF**. Leaving selection mode automatically clears the selection and hides the bar/badges.
+- **Mini-PDF preview & drag-and-slide reorder dialog:** exporting multiple experiments (from the sidebar, the
+  menu-bar selection sheet, or a multi-experiment project) opens a preview window with real rendered A4 first-page
+  thumbnails, page counts, hover-to-remove buttons, and live drag-and-slide reordering (plus `‹`/`›` arrow fallbacks)
+  before combining the PDFs in the exact chosen order.
 
 ---
 

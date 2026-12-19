@@ -64,6 +64,7 @@ contextBridge.exposeInMainWorld('chemjournal', {
   // PDF
   exportPDF: (html, footer, suggestedName) => invoke('pdf:export', html, footer, suggestedName),
   exportPDFs: jobs => invoke('pdf:exportSeparate', jobs),
+  renderSinglePDF: (html, footer) => invoke('pdf:renderSingle', html, footer),
   // Projekt-Lagerliste
   inventoryChooseFile: () => invoke('inventory:chooseFile'),
   inventoryRead: (filePath, sheet) => invoke('inventory:read', filePath, sheet),

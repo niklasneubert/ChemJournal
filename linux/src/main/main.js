@@ -322,6 +322,15 @@ function registerIPC() {
     }
     return { ok: true };
   });
+  ipcMain.handle('pdf:renderSingle', async (_e, html, footer) => {
+    try {
+      const data = await generatePDF(html, footer);
+      return { ok: true, base64: data.toString('base64') };
+    } catch (err) {
+      console.error(err);
+      return { ok: false };
+    }
+  });
 
   ipcMain.handle('window:setSnapWidths', (_e, widths) => { snapWidths = widths.filter(w => w >= 500); });
   // Projekt-Lagerliste

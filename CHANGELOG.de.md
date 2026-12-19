@@ -30,8 +30,11 @@
 - **Mehrfachauswahl direkt in der Seitenleiste:** Über die neue Schaltfläche **Auswählen** (`checkmark.circle`) in
   der Seitenleiste oder per Rechtsklick (*Für PDF-Export markieren*) lassen sich mehrere Ansätze in gewünschter
   Reihenfolge markieren. Nummerierte Badges (`1`, `2`, …) zeigen die Reihenfolge im PDF; eine Aktionsleiste unten
-  bietet **Alle**, **Leeren**, **Fertig** und **Als PDF exportieren** für den direkten Sammel-Export ohne Umweg über
-  die Menüleiste.
+  bietet **Alle**, **Leeren**, **Fertig** und **Als PDF exportieren**. Beim Verlassen des Auswahlmodus wird die
+  Auswahl automatisch geleert und Badges/Leiste werden ausgeblendet.
+- **Mini-PDF-Vorschau & Drag-&-Slide-Sortierung:** Vor dem gemeinsamen PDF-Export (aus der Seitenleiste, aus dem
+  Menü-Auswahldialog oder bei einem Projekt mit > 1 Ansatz) öffnet sich ein Vorschaufenster mit echten gerenderten
+  A4-Mini-Vorschauen samt Seitenanzahl, Entfernen-Button (`×`) und flüssiger Drag-&-Drop-Umsortierung (inkl. `‹`/`›`-Pfeilen).
 
 ---
 

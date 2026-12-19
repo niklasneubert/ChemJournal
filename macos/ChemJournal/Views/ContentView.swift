@@ -24,6 +24,9 @@ struct ContentView: View {
     /// Mehrfachauswahl in der Seitenleiste für den gemeinsamen PDF-Export (geordnet).
     @State private var isSelectingForExport = false
     @State private var selectedForExport: [UUID] = []
+    /// Vorschau- und Drag-&-Slide-Sortierdialog vor dem gemeinsamen PDF-Export.
+    private struct PDFPreviewRequest: Identifiable { let id = UUID(); let items: [PDFExportItem] }
+    @State private var pdfPreviewRequest: PDFPreviewRequest?
 
     private var projects: [Project] {
         get { store.projects }
@@ -120,24 +123,16 @@ struct ContentView: View {
                                     .buttonStyle(.plain)
                                 } else {
                                     NavigationLink(value: SidebarItem.experiment(experiment.id)) {
-                                        HStack(spacing: 6) {
-                                            rowContent
-                                            if let orderIdx = selectedForExport.firstIndex(of: experiment.id) {
-                                                Spacer(minLength: 2)
-                                                Text("\(orderIdx + 1)")
-                                                    .font(.caption2.bold().monospacedDigit())
-                                                    .foregroundStyle(.white)
-                                                    .frame(minWidth: 18, minHeight: 18)
-                                                    .background(Color.accentColor, in: Circle())
-                                                    .help("Für gemeinsamen PDF-Export markiert (Position \(orderIdx + 1))")
-                                            }
-                                        }
+                                        rowContent
                                     }
                                 }
                             }
                             .draggable(experiment.id.uuidString)
                             .contextMenu {
-                                Button(action: { toggleExportSelection(experiment.id) }) {
+                                Button(action: {
+                                    if !isSelectingForExport { isSelectingForExport = true }
+                                    toggleExportSelection(experiment.id)
+                                }) {
                                     Label(selectedForExport.contains(experiment.id) ? "Aus PDF-Auswahl entfernen" : "Für PDF-Export markieren",
                                           systemImage: selectedForExport.contains(experiment.id) ? "checkmark.circle.fill" : "checkmark.circle")
                                 }
@@ -202,9 +197,12 @@ struct ContentView: View {
                 if isFiltering { filterBanner }
             }
             .safeAreaInset(edge: .bottom) {
-                if isSelectingForExport || !selectedForExport.isEmpty {
+                if isSelectingForExport {
                     exportSelectionBar(visibleProjects: results.projects)
                 }
+            }
+            .onChange(of: isSelectingForExport) { _, active in
+                if !active { selectedForExport.removeAll() }
             }
             .searchable(text: $searchText, prompt: "Suchen: Ansatz, Chemikalie, CAS …")
             .searchFocused($searchFieldFocused)
@@ -229,7 +227,12 @@ struct ContentView: View {
                     filterMenu(tags: tags)
                     Button {
                         withAnimation(.easeInOut(duration: 0.15)) {
-                            isSelectingForExport.toggle()
+                            if isSelectingForExport {
+                                isSelectingForExport = false
+                                selectedForExport.removeAll()
+                            } else {
+                                isSelectingForExport = true
+                            }
                         }
                     } label: {
                         Label("Auswählen", systemImage: isSelectingForExport ? "checkmark.circle.fill" : "checkmark.circle")
@@ -278,7 +281,17 @@ struct ContentView: View {
         .sheet(isPresented: $pickingPDFs) {
             PDFSelectionView(projects: projects) { selection in
                 pickingPDFs = false
-                DispatchQueue.main.async { exportSelectedPDF(selection) }
+                guard !selection.isEmpty else { return }
+                DispatchQueue.main.async {
+                    pdfPreviewRequest = PDFPreviewRequest(items: selection)
+                }
+            }
+        }
+        .sheet(item: $pdfPreviewRequest) { request in
+            PDFReorderPreviewView(items: request.items) { ordered, rendered in
+                DispatchQueue.main.async {
+                    exportSelectedPDF(ordered, preRendered: rendered)
+                }
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .exportPDF)) { _ in if appearsActive { preparePDFExport() } }
@@ -408,7 +421,7 @@ struct ContentView: View {
         let byID = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let ordered = selectedForExport.compactMap { byID[$0] }
         guard !ordered.isEmpty else { return }
-        exportSelectedPDF(ordered)
+        pdfPreviewRequest = PDFPreviewRequest(items: ordered)
     }
 
     // MARK: - Markierung, Tags, Filter
@@ -566,17 +579,28 @@ struct ContentView: View {
     }
 
     // MARK: - PDF Export
-    private func exportSelectedPDF(_ items: [PDFExportItem]) {
+    private func exportSelectedPDF(_ items: [PDFExportItem], preRendered: [UUID: Data] = [:]) {
         guard !items.isEmpty, !isExporting else { return }
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.pdf]
-        panel.nameFieldStringValue = String(localized: "Laborjournal_Export") + ".pdf"
+        panel.nameFieldStringValue = items.count == 1
+            ? "\(safeFileName(items[0].experiment.title)).pdf"
+            : String(localized: "Laborjournal_Export") + ".pdf"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         isExporting = true
         Task {
             defer { isExporting = false }
             do {
-                let data = try await PDFManager.shared.combinedPDF(items)
+                var renderedList: [Data] = []
+                renderedList.reserveCapacity(items.count)
+                for item in items {
+                    if let cached = preRendered[item.id] {
+                        renderedList.append(cached)
+                    } else {
+                        renderedList.append(try await PDFManager.shared.renderItemPDF(item))
+                    }
+                }
+                let data = try PDFManager.shared.combineRenderedPDFs(renderedList)
                 try data.write(to: url, options: .atomic)
             } catch { showExportError = true }
         }
@@ -601,6 +625,11 @@ struct ContentView: View {
 
     private func executePDFExport(combined: Bool) {
         guard !exportExperiments.isEmpty else { return }
+        if combined && exportExperiments.count > 1 {
+            let items = exportExperiments.map { PDFExportItem(project: exportProjectName, experiment: $0) }
+            pdfPreviewRequest = PDFPreviewRequest(items: items)
+            return
+        }
         isExporting = true
         if combined {
             let html = HTMLGenerator.generate(for: exportExperiments, projectName: exportProjectName)

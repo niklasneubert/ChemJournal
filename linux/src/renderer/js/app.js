@@ -33,6 +33,7 @@ function App() {
   const [selection, setSelection] = useState(null);   // { kind: 'project'|'experiment', id }
   const [showSettings, setShowSettings] = useState(false);
   const [showBatchPDF, setShowBatchPDF] = useState(false);
+  const [pdfPreviewItems, setPdfPreviewItems] = useState(null);
   const [exporting, setExporting] = useState(false);
   const [activeTab, setActiveTab] = useState('journal'); // 'journal' | 'nmr' | 'ai'
   const [nmrState, setNmrState] = useState({ status: 'idle', url: null, error: null });
@@ -177,7 +178,10 @@ function App() {
       if (!p || !p.experiments.length) return;
       const i = await ask({ title: t('Wie möchtest du die Ansätze exportieren?'), message: '',
         buttons: [{ label: t('Als ein gemeinsames PDF'), role: 'default' }, { label: t('Als getrennte Einzel-PDFs') }, { label: t('Abbrechen'), role: 'cancel' }] });
-      if (i === 0) runExport(p.experiments, p.title, true);
+      if (i === 0) {
+        if (p.experiments.length > 1) setPdfPreviewItems(p.experiments.map(e => ({ id: e.id, project: p.title, experiment: e })));
+        else runExport(p.experiments, p.title, true);
+      }
       if (i === 1) runExport(p.experiments, p.title, false);
     }
   };
@@ -237,7 +241,7 @@ function App() {
     </header>
     <div class="app-body">
       ${activeTab === 'journal' && html`<div class="split">
-        <${Sidebar} selection=${selection} setSelection=${setSelection} actions=${actions} onExportSelected=${items => runExport(items, '', true)} />
+        <${Sidebar} selection=${selection} setSelection=${setSelection} actions=${actions} onExportSelected=${items => setPdfPreviewItems(items.map(it => ({ id: it.experiment.id, project: it.project, experiment: it.experiment })))} />
         <div class="detail">
           ${detail}
           ${exporting && html`<div class="overlay"><div class="box"><span class="spinner"></span>${t('PDF wird generiert...')}</div></div>`}
@@ -255,7 +259,8 @@ function App() {
       ${activeTab === 'ai' && html`<${AIChatTab} agentId=${aiSettings.aiAssistant || 'antigravity'} aiSettings=${aiSettings} onUpdateAISettings=${updateAISettings} />`}
     </div>
     ${showSettings && html`<${Settings} onClose=${() => setShowSettings(false)} />`}
-    ${showBatchPDF && html`<${BatchPDFModal} projects=${projects} onClose=${() => setShowBatchPDF(false)} onExport=${items => { setShowBatchPDF(false); runExport(items, '', true); }} />`}
+    ${showBatchPDF && html`<${BatchPDFModal} projects=${projects} onClose=${() => setShowBatchPDF(false)} onExport=${items => { setShowBatchPDF(false); setPdfPreviewItems(items); }} />`}
+    ${pdfPreviewItems && html`<${PDFReorderPreviewModal} items=${pdfPreviewItems} onClose=${() => setPdfPreviewItems(null)} onExport=${ordered => { setPdfPreviewItems(null); runExport(ordered, '', true); }} />`}
     <${AlertHost} />
     <${ContextMenuHost} />
     <${CalculatorHost} />
@@ -291,7 +296,139 @@ function BatchPDFModal({ projects, onClose, onExport }) {
     </div>
     <div class="modal-actions">
       <button class="btn" onClick=${onClose}>${t('Abbrechen')}</button>
-      <button class="btn primary" disabled=${!selectedItems.length} onClick=${() => onExport(selectedItems)}>${t('Als ein PDF exportieren ({0})', selectedItems.length)}</button>
+      <button class="btn primary" disabled=${!selectedItems.length} onClick=${() => onExport(selectedItems)}>${t('Weiter zur Vorschau ({0})', selectedItems.length)}</button>
+    </div>
+  <//>`;
+}
+
+function base64ToUint8(b64) {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+function PDFReorderPreviewModal({ items: initialItems, onClose, onExport }) {
+  const [items, setItems] = useState(initialItems);
+  const [thumbs, setThumbs] = useState({});
+  const [failed, setFailed] = useState({});
+  const [draggingId, setDraggingId] = useState(null);
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      let pdfjs = null;
+      try {
+        pdfjs = await import('../vendor/pdf.min.mjs');
+        pdfjs.GlobalWorkerOptions.workerSrc = new URL('../vendor/pdf.worker.min.mjs', import.meta.url).href;
+      } catch (_) { /* Fallback unten */ }
+      for (const item of initialItems) {
+        if (!alive) return;
+        try {
+          const htmlDoc = CJ.generatePDFHTML([item], '', refToDate);
+          const footer = item.project || item.experiment.title || '';
+          const res = await api.renderSinglePDF(htmlDoc, footer);
+          if (!alive) return;
+          if (!res || !res.ok || !res.base64) throw new Error('render failed');
+          if (pdfjs) {
+            const doc = await pdfjs.getDocument({ data: base64ToUint8(res.base64) }).promise;
+            const page = await doc.getPage(1);
+            const vp0 = page.getViewport({ scale: 1 });
+            const scale = 280 / vp0.width;
+            const vp = page.getViewport({ scale });
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.round(vp.width);
+            canvas.height = Math.round(vp.height);
+            await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+            if (!alive) return;
+            setThumbs(prev => ({ ...prev, [item.id]: { url: canvas.toDataURL('image/png'), pages: doc.numPages } }));
+          } else {
+            setThumbs(prev => ({ ...prev, [item.id]: { url: null, pages: 1 } }));
+          }
+        } catch (_) {
+          if (alive) setFailed(prev => ({ ...prev, [item.id]: true }));
+        }
+      }
+    })();
+    return () => { alive = false; };
+  }, []);
+
+  const moveById = (fromId, targetId) => {
+    if (!fromId || fromId === targetId) return;
+    setItems(prev => {
+      const from = prev.findIndex(x => x.id === fromId);
+      const to = prev.findIndex(x => x.id === targetId);
+      if (from < 0 || to < 0 || from === to) return prev;
+      const next = prev.slice();
+      const [moved] = next.splice(from, 1);
+      next.splice(to, 0, moved);
+      return next;
+    });
+  };
+  const shift = (index, delta) => {
+    setItems(prev => {
+      const target = index + delta;
+      if (target < 0 || target >= prev.length) return prev;
+      const next = prev.slice();
+      [next[index], next[target]] = [next[target], next[index]];
+      return next;
+    });
+  };
+  const remove = id => setItems(prev => prev.filter(x => x.id !== id));
+  const totalPages = items.reduce((sum, it) => sum + ((thumbs[it.id] && thumbs[it.id].pages) || 0), 0);
+  const doneCount = items.filter(it => thumbs[it.id] || failed[it.id]).length;
+
+  return html`<${Sheet} onClose=${onClose} width=${760} height=${560}>
+    <div style="display:flex;align-items:baseline;gap:12px">
+      <div style="flex:1">
+        <div class="title2" style="font-weight:700">${t('PDF-Vorschau & Reihenfolge')}</div>
+        <div class="subheadline secondary">${t('Ziehe die Mini-Vorschauen per Drag & Drop, um die Reihenfolge im gemeinsamen PDF anzupassen.')}</div>
+      </div>
+      ${doneCount < items.length && html`<span class="caption secondary" style="display:flex;align-items:center;gap:6px"><span class="spinner" style="width:12px;height:12px;border-width:2px"></span>${t('Vorschau ({0}/{1}) …', doneCount, items.length)}</span>`}
+    </div>
+    <div class="pdf-preview-grid" onDragOver=${e => e.preventDefault()} onDrop=${() => setDraggingId(null)}>
+      ${items.length === 0 && html`<div class="empty-detail secondary" style="grid-column:1/-1">${t('Keine Ansätze ausgewählt.')}</div>`}
+      ${items.map((item, idx) => {
+        const th = thumbs[item.id];
+        const isFail = !!failed[item.id];
+        return html`<div key=${item.id}
+          class=${'pdf-preview-card' + (draggingId === item.id ? ' dragging' : '')}
+          draggable="true"
+          onDragStart=${e => { setDraggingId(item.id); try { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', item.id); } catch (_) {} }}
+          onDragEnter=${e => { e.preventDefault(); moveById(draggingId, item.id); }}
+          onDragOver=${e => e.preventDefault()}
+          onDragEnd=${() => setDraggingId(null)}
+          onDrop=${e => { e.preventDefault(); setDraggingId(null); }}>
+          <div class="pdf-preview-paper">
+            ${th && th.url
+              ? html`<img src=${th.url} alt=${item.experiment.title || ''} draggable="false" />`
+              : isFail
+                ? html`<div class="pdf-preview-placeholder secondary">${t('Fehler')}</div>`
+                : html`<div class="pdf-preview-placeholder secondary"><span class="spinner"></span></div>`}
+            <span class="pdf-preview-pos">${idx + 1}</span>
+            <button type="button" class="pdf-preview-remove" title=${t('Aus Export entfernen')} onClick=${e => { e.stopPropagation(); remove(item.id); }}><${Icon} name="xmark.circle" /></button>
+            ${th && html`<span class="pdf-preview-pages">${th.pages} S.</span>`}
+          </div>
+          <div class="pdf-preview-title">${item.experiment.title || t('Unbenannter Ansatz')}</div>
+          <div class="pdf-preview-meta">
+            <span class="caption2 secondary line">${item.project || ''}</span>
+            ${items.length > 1 && html`<span class="pdf-preview-arrows">
+              <button type="button" disabled=${idx === 0} title=${t('Nach vorne')} onClick=${() => shift(idx, -1)}>‹</button>
+              <button type="button" disabled=${idx === items.length - 1} title=${t('Nach hinten')} onClick=${() => shift(idx, 1)}>›</button>
+            </span>`}
+          </div>
+        </div>`;
+      })}
+    </div>
+    <div class="modal-actions" style="align-items:center">
+      <span class="caption secondary">${totalPages > 0 ? t('{0} Ansätze · {1} Seiten', items.length, totalPages) : t('{0} Ansätze', items.length)}</span>
+      <span style="flex:1"></span>
+      <button class="btn" onClick=${onClose}>${t('Abbrechen')}</button>
+      <button class="btn primary" disabled=${!items.length} onClick=${() => onExport(items)}>
+        <${Icon} name="square.and.arrow.up" /> ${t('Als PDF exportieren …')}
+      </button>
     </div>
   <//>`;
 }

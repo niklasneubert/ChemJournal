@@ -25,11 +25,14 @@ export function Sidebar({ selection, setSelection, actions, onExportSelected }) 
   const isFiltering = filterMarked || filterTag !== null;
   const clearFilter = () => { setFilterMarked(false); setFilterTag(null); };
   const toggleExportSelect = id => setSelectedOrder(prev => (prev.includes(id) ? prev.filter(x => x !== id) : prev.concat([id])));
-  // Gelöschte Ansätze aus der Auswahl entfernen
+  // Gelöschte Ansätze aus der Auswahl entfernen; Auswahl beim Verlassen des Auswahlmodus leeren
   useEffect(() => {
     const alive = new Set(projects.flatMap(p => p.experiments.map(e => e.id)));
     if (selectedOrder.some(id => !alive.has(id))) setSelectedOrder(prev => prev.filter(id => alive.has(id)));
   }, [projects]);
+  useEffect(() => {
+    if (!isSelecting && selectedOrder.length) setSelectedOrder([]);
+  }, [isSelecting]);
   const exportSidebarSelection = () => {
     if (!onExportSelected || !selectedOrder.length) return;
     const byId = new Map();
@@ -104,7 +107,10 @@ export function Sidebar({ selection, setSelection, actions, onExportSelected }) 
       ])}><${Icon} name="plus" /></button>
       <button class=${'toolbar-button' + (isFiltering ? ' active' : '')} title=${t('Ansätze nach Markierung oder Tag filtern')} onClick=${filterMenu}>
         <${Icon} name=${isFiltering ? 'line.3.horizontal.decrease.circle.fill' : 'line.3.horizontal.decrease.circle'} /></button>
-      <button class=${'toolbar-button' + (isSelecting ? ' active' : '')} title=${t('Mehrere Ansätze markieren und gemeinsam als PDF exportieren')} onClick=${() => setIsSelecting(s => !s)}>
+      <button class=${'toolbar-button' + (isSelecting ? ' active' : '')} title=${t('Mehrere Ansätze markieren und gemeinsam als PDF exportieren')} onClick=${() => {
+        if (isSelecting) { setIsSelecting(false); setSelectedOrder([]); }
+        else setIsSelecting(true);
+      }}>
         <${Icon} name=${isSelecting ? 'checkmark.circle.fill' : 'checkmark.circle'} /></button>
       <${CalculatorButton} />
     </div>
@@ -144,8 +150,8 @@ export function Sidebar({ selection, setSelection, actions, onExportSelected }) 
               onDrop=${ev => dropOnExperiment(ev, p.id, e.id)}
               onClick=${() => (isSelecting ? toggleExportSelect(e.id) : setSelection({ kind: 'experiment', id: e.id }))}
               onContextMenu=${ev => openContextMenu(ev, [
-                { label: orderIdx >= 0 ? t('Aus PDF-Auswahl entfernen') : t('Für PDF-Export markieren'), icon: orderIdx >= 0 ? 'checkmark.circle.fill' : 'checkmark.circle', action: () => toggleExportSelect(e.id) },
-                ...(selectedOrder.length ? [{ label: t('Ausgewählte als PDF exportieren ({0}) …', selectedOrder.length), icon: 'square.and.arrow.up', action: exportSidebarSelection }] : []),
+                { label: orderIdx >= 0 ? t('Aus PDF-Auswahl entfernen') : t('Für PDF-Export markieren'), icon: orderIdx >= 0 ? 'checkmark.circle.fill' : 'checkmark.circle', action: () => { if (!isSelecting) setIsSelecting(true); toggleExportSelect(e.id); } },
+                ...(isSelecting && selectedOrder.length ? [{ label: t('Ausgewählte als PDF exportieren ({0}) …', selectedOrder.length), icon: 'square.and.arrow.up', action: exportSidebarSelection }] : []),
                 'separator',
                 { label: e.isMarked ? t('Markierung entfernen') : t('Markieren'), icon: 'star', action: () => store.updateExperiment(e.id, x => ({ ...x, isMarked: !x.isMarked, updatedAt: nowRef() })) },
                 { header: t('Tags') },
@@ -160,7 +166,7 @@ export function Sidebar({ selection, setSelection, actions, onExportSelected }) 
               ])}>
               ${isSelecting && html`<span class=${'select-check' + (orderIdx >= 0 ? ' checked' : '')}><${Icon} name=${orderIdx >= 0 ? 'checkmark.circle.fill' : 'circle'} /></span>`}
               <div class="content">
-                <span class="headline title-line"><span class="line">${e.title || t('Unbenannter Ansatz')}</span>${e.isMarked && html`<span class="star" title=${t('Markiert')}><${Icon} name="star.fill" /></span>`}${orderIdx >= 0 && html`<span class="export-order-badge" title=${t('Für gemeinsamen PDF-Export markiert (Position {0})', orderIdx + 1)}>${orderIdx + 1}</span>`}</span>
+                <span class="headline title-line"><span class="line">${e.title || t('Unbenannter Ansatz')}</span>${e.isMarked && html`<span class="star" title=${t('Markiert')}><${Icon} name="star.fill" /></span>`}${isSelecting && orderIdx >= 0 && html`<span class="export-order-badge" title=${t('Für gemeinsamen PDF-Export markiert (Position {0})', orderIdx + 1)}>${orderIdx + 1}</span>`}</span>
                 <span class="subheadline secondary line">${e.summary || t('Keine Beschreibung')}</span>
                 <span class="caption2 secondary">${formatLong(refToDate(e.createdAt))}</span>
                 ${(e.tags || []).length > 0 && html`<span class="tag-line">${e.tags.slice(0, 3).map(tag => html`<${TagChip} key=${tag} name=${tag} compact=${true} />`)}
@@ -173,7 +179,7 @@ export function Sidebar({ selection, setSelection, actions, onExportSelected }) 
         </div>`;
       })}
     </div>
-    ${(isSelecting || selectedOrder.length > 0) && html`<div class="sidebar-export-bar">
+    ${isSelecting && html`<div class="sidebar-export-bar">
       <div class="sidebar-export-row">
         <span class="caption" style="font-weight:600">${t('{0} ausgewählt', selectedOrder.length)}</span>
         <span style="flex:1"></span>

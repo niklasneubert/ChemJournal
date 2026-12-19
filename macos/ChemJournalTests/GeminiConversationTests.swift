@@ -449,4 +449,34 @@ struct GeminiConversationTests {
         #expect(codexShell[codexSandboxShell + 1] == "workspace-write")
         #expect(codexShell.contains("--add-dir"))
     }
+
+    @Test func pdfReorderHelperAndThumbnailCombineWork() async throws {
+        let a = UUID(), b = UUID(), c = UUID()
+        var ids = [a, b, c]
+
+        // Nach vorne ziehen (c auf a)
+        #expect(PDFReorderHelper.move(&ids, dragging: c, onto: a) == true)
+        #expect(ids == [c, a, b])
+
+        // Nach hinten ziehen (c auf b)
+        #expect(PDFReorderHelper.move(&ids, dragging: c, onto: b) == true)
+        #expect(ids == [a, b, c])
+
+        // Auf sich selbst ziehen -> keine Änderung
+        #expect(PDFReorderHelper.move(&ids, dragging: b, onto: b) == false)
+        #expect(ids == [a, b, c])
+
+        // Vorschau-Thumbnail & verlustfreies Zusammenfügen
+        let item1 = PDFExportItem(project: "Proj", experiment: Experiment(title: "Erster Ansatz", summary: "A"))
+        let item2 = PDFExportItem(project: "Proj", experiment: Experiment(title: "Zweiter Ansatz", summary: "B"))
+        let d1 = try await PDFManager.shared.renderItemPDF(item1)
+        let d2 = try await PDFManager.shared.renderItemPDF(item2)
+        let thumb1 = try #require(PDFManager.previewThumbnail(for: d1))
+        #expect(thumb1.pageCount >= 1)
+        #expect(thumb1.image.size.width > 0 && thumb1.image.size.height > 0)
+
+        let combined = try PDFManager.shared.combineRenderedPDFs([d2, d1])
+        let thumbCombined = try #require(PDFManager.previewThumbnail(for: combined))
+        #expect(thumbCombined.pageCount == thumb1.pageCount + (PDFManager.previewThumbnail(for: d2)?.pageCount ?? 0))
+    }
 }
