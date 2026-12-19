@@ -2,26 +2,171 @@
 
 🇬🇧 [English version](CHANGELOG.md)
 
+## 1.6.1 – 19. Dezember 2026 (macOS)
+
+### KI-Chat
+
+- **Optionale Shell-/Python-Freigabe für freigegebene Dateien (Opt-in, standardmäßig AUS):** ein neuer, dauerhaft
+  gespeicherter Schalter in der Seitenleiste erlaubt `run_command`, Shell und Python ausschließlich zum Auflisten
+  freigegebener Ordner, zum Entpacken von Archiven (z. B. `.zip`) in ein temporäres/Scratch-Verzeichnis sowie zum
+  Auslesen, Auswerten und Plotten von Dateien inklusive binärer Rohdaten (z. B. Bruker-NMR-Dateien `fid`/`1r`). Bei
+  aktiver Freigabe erscheint über dem Eingabefeld eine orange Pill **„Shell / Python aktiv“** mit direktem
+  Ausschalten-Knopf.
+  - **AUS (Standard):** unveränderte harte Einschränkung (keine Shell, kein `run_command`, kein Python) und
+    `--mode plan`.
+  - **AN:** läuft weiterhin in `--sandbox` mit `--mode auto`, `command(*)` in `permissions.allow` sowie einer
+    expliziten `permissions.deny`-Sperrliste (`rm`, `rmdir`, `sudo`, `chmod`, `chown`, `curl`, `wget`, `ssh`, `scp`).
+    Originaldateien dürfen nicht verändert werden, und alle 20 nativen ChemJournal-Werkzeuge nutzen weiterhin strikt
+    nur das JSON-Protokoll (kein Shell/MCP). Die aktive Freigabe bleibt auch in Folgeschritten nach nativen
+    Werkzeugaufrufen erhalten.
+- **Neue Zeile per `Shift + Enter` ohne Absenden:** Das Eingabefeld nutzt nun einen eigenen AppKit-`NSTextView`-Wrapper
+  (`Shift + Enter` bzw. Numpad-Enter und `Option + Enter` fügen `\n` an der Cursorposition ein oder ersetzen eine
+  Markierung). `Enter` und `⌘↩` senden weiterhin; `Tab` und `Shift + Tab` behalten ihre normale Fokus-Navigation;
+  aktive IME-Kompositionen (`hasMarkedText`) werden nicht gestört. Die Höhe wächst bis zu 10 Zeilen mit
+  seiteneffektfreier Messung (kein automatisches Runterscrollen oder Springen der Zeile beim Drücken der Leertaste).
+- **Lokale Bilder & Plots direkt inline:** Markdown-Bilder (`![alt](/pfad/plot.png)` oder `file://`) und lokale
+  Bildlinks aus erlaubten Verzeichnissen (Antigravity-Brain-Ordner, ChemJournal-KI-Arbeitsordner, Temp-Ordner sowie
+  Ordner aus `Freigaben.txt`) werden direkt im Chat als gecachte Base64-Data-URIs dargestellt (`.png`, `.jpg`,
+  `.jpeg`, `.gif`, `.webp`, `.svg` bis 15 MB) – inklusive hellem Hintergrund für gute Lesbarkeit transparenter
+  Matplotlib-Plots im Dunkelmodus. Ein Klick auf Bild oder Link öffnet das Original in Vorschau. Unterstriche in
+  Dateinamen werden nicht mehr als Kursivschrift interpretiert; Codeblöcke bleiben unverändert.
+
+### Behoben
+
+- **Überlauf in Chat-Blasen:** Lange, zusammenhängende Zeichenketten (z. B. JSON-Hinweise von `nmr_simulate` und lange
+  `file://`-Pfade) laufen nicht mehr über den Blasen- oder Fensterrand hinaus (`box-sizing: border-box`,
+  `overflow-wrap: anywhere`, `overflow-x: hidden` sowie breitenbegrenzte `pre`-, `table`- und MathJax-Blöcke).
+
+## 1.6.0 – 15. Dezember 2026 (macOS)
+
+### Offline-NMR-Simulator
+
+- **8×–45× schnellere Simulations-Engine:** Optimierungen am Konformer-Sampling und am quantenmechanischen Solver
+  senken die mittlere Laufzeit über den 91-Molekül-Benchmark von ~785 ms auf ~96–104 ms (z. B. Testosteron von
+  45,7 s auf ~0,6–0,7 s) ohne Genauigkeitsverlust.
+- **2D-NMR-Spektren Ende-zu-Ende:** interaktive **COSY**-, multiplizitätseditierte **HSQC**- (CH/CH₃ vs. CH₂) und
+  3D-Karplus-**HMBC**-Spektren in Backend und Viewer.
+- **Lokales 3D-MPNN-GNN + MLP-Ensemble:** ein reines NumPy-3D-Graph-Neural-Network ergänzt das bisherige MLP- und
+  NMRShiftDB2-HOSE-Modell – weiterhin zu 100 % offline auf der CPU.
+- **Messbare Genauigkeitsgewinne (91-Molekül-Benchmark-Sprint):** kalibrierte Haasnoot–de Leeuw–Altona-Karplus-
+  Parameter, kernabhängiges HOSE/MLP-Blending und Inkremente für funktionelle Gruppen verbessern die Ergebnisse auf
+  dem 19-Molekül-ChemJournal-Referenzset (¹H MAE 0,237 → 0,212 ppm, ¹³C MAE 2,291 → 2,076 ppm, J MAE
+  0,917 → 0,810 Hz; Fernkopplungen ⁴J+ MAE 0,374 → 0,206 Hz).
+
+## 1.5.1 – 8. Dezember 2026 (macOS)
+
+### KI-Chat & Laborwerkzeuge
+
+- **Mehrere benannte Gespräche:** eigene Antigravity-Chats anlegen, wechseln und umbenennen – jeweils mit eigenem
+  Verlauf, eigener Sitzung und eigenem Entwurf. Bestehende Einzelgespräche werden automatisch übernommen.
+- **Ordner-Freigaben & lokale Rohdaten-Hilfen:** Dateien oder Ordner über `Freigaben.txt` freigeben (Einzeldateien
+  werden isoliert als temporäre Kopien bereitgestellt). ChemJournal indexiert freigegebene Dateinamen, durchsucht
+  lokale PDF-, Text- und Markdown-Literatur direkt mit Datei- und Seitenangabe und liest Bruker-`acqus`-Messparameter
+  aus verschachtelten `.zip`-Archiven lokal aus.
+- **Native ChemJournal-Fachwerkzeuge:** 20 strukturierte JSON-Werkzeuge (Suche, Taschenrechner, Einheitenumrechnung,
+  Ansatz-/Ausbeuterechnung, Smart Extract, CAS-Abfrage, Lagerabfrage, Analytikmethoden, NMR-Parse/Lösungsmittel/
+  Simulation/JCAMP-Export, Strukturanalyse/-export, PDF-/Ansatzexport, Oberflächen öffnen) mit automatischem Fallback,
+  falls ein externer Werkzeugaufruf abgelehnt wird.
+
+### Einheiten & PDF-Export
+
+- **UV/Vis-Konzentrationseinheiten:** in UV/Vis-Einträgen zwischen `mol/L`, `mM` und `µM` umschalten (gespeichert
+  wird weiterhin in der Basiseinheit `mol/L` mit 4-stelliger Anzeige). Karten-Zusammenfassung und PDF-Export folgen
+  automatisch der gewählten Einheit.
+
+## 1.5.0 – 28. November 2026 (macOS)
+
+### Eingebauter Offline-NMR-Simulator
+
+- **Ersetzt den externen Website-Link** durch einen vollständig eingebetteten, zu 100 % offline laufenden
+  quantenmechanischen ¹H-, ¹³C- und DEPT-135-NMR-Simulator direkt in ChemJournal (OpenChemLib-2D-Struktureditor inkl.
+  Stereochemie, RDKit-ETKDGv3-Konformer-Ensembles mit Boltzmann-Gewichtung, NMRShiftDB2-HOSE + ML-Hybrid-Shifts,
+  Haasnoot–de Leeuw–Altona-Kopplungen, exakte Spin-Hamiltonian-Simulation inkl. Effekten 2. Ordnung, interaktives
+  Zoomen/Skalieren/Integrieren, D₂O-Shake, Lösungsmittel-Restsignale, bidirektionale Atom-Signal-Zuordnung sowie
+  Export als ACS/RSC-Text, JCAMP-DX, CSV, SVG und JSON).
+- **Automatischer Server-Start:** Das lokale Simulations-Backend startet automatisch beim Öffnen des NMR-Tabs
+  (behebt die Start-Race-Condition `Swift.CancellationError`).
+- **Benannte Projekte & Multi-Tab:** Moleküle/Simulationen als benannte Projekte speichern und wieder öffnen, ohne sie
+  neu zeichnen zu müssen, sowie mehrere NMR-Simulationen gleichzeitig in Tabs bearbeiten.
+
 ## 1.4.0 – 28. November 2026 (macOS)
 
-- KI-Gespräche lassen sich nach dem Öffnen fortsetzen. Antigravity verwendet dafür ein eigenes ChemJournal-Projekt. Der gewählte Agent erhält Journaltexte und Messwerte als Kontext. Verknüpfte Dateien erscheinen mit ihrem Namen.
-- Mehrere Ansätze lassen sich in der gewünschten Reihenfolge als eine PDF exportieren. Per Rechtsklick auf einen Tag lassen sich Farbe und Name ändern oder der Tag löschen.
-- Beim Duplizieren lassen sich die zu kopierenden Felder einzeln einstellen. Ausbeute, Beobachtungen und Analytik sind standardmäßig abgewählt. Analytikkarten lassen sich über mehrere Ebenen verschachteln. Die horizontale Ziehstrecke bestimmt die Einrücktiefe.
-- Pro Projekt lässt sich eine Lagerliste im Format XLSX, CSV oder TSV mit zugeordneten CAS- und Lagerspalten verknüpfen. Die Ansatzgrößentabelle findet den Standort zur CAS-Nummer und bietet bei mehreren Treffern eine Auswahl. Die Lagerspalte lässt sich breiter ziehen.
-- NMR-Simulation, SciFinder und der ausgewählte Assistent haben eigene Schaltflächen. Die KI-Auswahl befindet sich in den Einstellungen. „Weitere Angaben“ und die Feldauswahl für Kopien lassen sich über die gesamte Kopfzeile aufklappen.
-- Tagesbackups decken die letzten 30 Tage ab. Eine zusätzliche Monatssicherung übersteht längere Nutzungspausen. ChemJournal entfernt die ältere Monatssicherung erst, wenn der Nachfolger lesbar ist.
+### KI-Chat & eigenes Projekt
+
+- **Gespräche fortsetzen:** KI-Unterhaltungen bleiben nach dem Schließen erhalten und lassen sich beim nächsten Öffnen
+  nahtlos weiterführen. Antigravity nutzt dafür ein eigenes ChemJournal-Projekt.
+- **Aktueller Journalkontext:** Der gewählte Agent erhält aktuelle Journaltexte und Messwerte als Kontext (nur bei
+  Änderungen neu übertragen); verknüpfte Dateien werden lediglich mit ihrem Namen referenziert.
+- **Eigene Symbolleisten-Knöpfe:** NMR-Simulation, SciFinder und der gewählte KI-Assistent besitzen jeweils eine eigene
+  Schaltfläche; Assistent und Chat-Modus werden in *Einstellungen › Allgemein* gewählt.
+
+### Projektbezogene Lagerlisten
+
+- **XLSX-, CSV- oder TSV-Lagerlisten verknüpfen:** CAS- und Lagerspalte einmalig zuordnen; die Ansatzgrößentabelle
+  schlägt Standorte automatisch anhand der CAS-Nummer nach und bietet bei mehreren Treffern eine Auswahl.
+- **Lagerspalte breiter ziehen:** lange Schrank- oder Fachangaben lassen sich bequem lesen.
+
+### PDF-Export, Duplizieren & Tags
+
+- **PDF-Sammelexport:** mehrere Ansätze auswählen, in die gewünschte Reihenfolge bringen und gemeinsam als eine PDF
+  exportieren – inklusive Projektkopf, Seitenumbrüchen und Fußzeile jedes Ansatzes.
+- **Gezieltes Duplizieren:** beim Kopieren eines Ansatzes lassen sich alle Felder einzeln auswählen (Ausbeute,
+  Beobachtungen und Analytik sind standardmäßig abgewählt).
+- **Tag-Verwaltung:** per Rechtsklick auf einen Tag Farbe oder Name ändern oder den Tag überall löschen.
+
+### Aufreinigung & Analytik
+
+- **Mehrstufige Verschachtelung:** Analytikkarten lassen sich über mehrere Ebenen unterordnen; die horizontale
+  Ziehstrecke bestimmt die Einrücktiefe, und Herauslösen verschiebt den gesamten Zweig sauber mit.
+- **Einfacher aufklappen:** „Weitere Angaben“ und die Feldauswahl beim Kopieren reagieren über die gesamte Kopfzeile.
+
+### Backups & Zuverlässigkeit
+
+- **Tages- und Monatssicherungen:** Tagesbackups decken die letzten 30 Tage ab; zusätzlich bleibt eine rollierende
+  Monatssicherung über längere Nutzungspausen erhalten. Die ältere Monatskopie wird erst entfernt, nachdem der
+  Nachfolger auf Lesbarkeit geprüft wurde.
 
 ## 1.3.0 – 25. November 2026 (macOS)
 
-- Die Formulare für Aufarbeitung und Analytik zeigen häufig benötigte Felder zuerst. Weitere Angaben lassen sich aufklappen. Flüssig-Flüssig-Extraktion und HPLC/UHPLC haben eigene Formulare.
-- Cyclovoltammetrie erfasst Elektroden, Elektrolyt, Scanparameter und Peakpotentiale zur Auswertung. HPLC, GC-MS und LC-MS haben eigene Methodensymbole.
-- Beim Öffnen älterer Analytikeinträge bleiben erfasste Werte und Dateiverknüpfungen in den überarbeiteten Formularen erhalten. Berechnungen wie Drehwert und Stern–Volmer-Auswertung prüfen die benötigten Eingaben.
+### Aufreinigung & Analytik
+
+- **Aufgeräumte Formulare:** häufig benötigte Felder stehen direkt oben; seltenere Parameter lassen sich bei Bedarf
+  unter „Weitere Angaben“ aufklappen.
+- **Neue eigene Formulare:** dedizierte Eingabemasken für **Flüssig-Flüssig-Extraktion** und **HPLC/UHPLC**.
+- **Cyclovoltammetrie (CV):** neue Methode für Elektroden, Elektrolyt, Scanparameter und Peakpotential-Auswertung,
+  inklusive Voltammogramm-Ansicht und Vektorgrafik im PDF-Export.
+- **Eigene Methodensymbole:** neue Symbole für CV und HPLC sowie überarbeitete Symbole für GC-MS und LC-MS zur
+  schnelleren Unterscheidung.
+
+### Prüfungen & Kompatibilität
+
+- **Sicherere Berechnungen:** Drehwert und Stern–Volmer-Auswertung prüfen alle benötigten Eingaben vor der Berechnung.
+- **Rückwärtskompatibilität:** ältere Analytikeinträge behalten alle gespeicherten Werte und Dateiverknüpfungen in den
+  überarbeiteten Formularen.
 
 ## 1.2.3 – 24. November 2026 (macOS)
 
-- Die optionale Spalte „Lager“ steht neben dem Namen. Zugegebene Chemikalien lassen sich abhaken und ganze Zeilen verschieben. Bezugschemikalie und berechnete Äquivalente bleiben beim Umsortieren erhalten.
-- Ein Absturz beim Ansatzwechsel oder beim Bearbeiten einer inzwischen verschobenen oder entfernten Tabellenzeile wurde behoben.
-- Seit der letzten öffentlichen Version sind auch integrierte Web-Werkzeuge und KI-Chat, eine Stern–Volmer-Auswertung mit Diagramm und eine verbesserte Einheitendarstellung im PDF-Export hinzugekommen.
+### Ansatzgrößentabelle
+
+- **Optionale Spalte „Lager“** direkt neben dem Namen für den schnellen Zugriff am Abzug.
+- **Zugegebene Chemikalien abhaken:** Fortschritt während der Reaktionsführung direkt in der Tabelle verfolgen.
+- **Ganze Zeilen verschieben:** Chemikalien per Drag & Drop umsortieren; Bezugschemikalie und berechnete Äquivalente
+  bleiben dabei konsistent.
+
+### Integrierte Werkzeuge, Auswertung & Darstellung
+
+- **Integrierte Web-Werkzeuge & KI-Chat:** NMR-Vorhersage, SciFinder und der gewählte KI-Assistent als Tabs in
+  ChemJournal sowie direkter Chat über lokal installierte Agenten (Claude Code, Codex, Antigravity) inkl. Modellwahl
+  und Anmeldestatus in *Einstellungen › Allgemein*.
+- **Stern–Volmer-Auswertung:** neue Methode in „Aufreinigung & Analytik“ mit eigenem Symbol, linearer Auswertung und
+  Diagramm.
+- **LaTeX- & PDF-Verbesserungen:** Formel-Rendering in allen Textfeldern, Analytikkarten und im PDF-Export
+  (Seitenleiste als Klartext) sowie lesbarere Einheiten für `n`, `V` und `m` im PDF.
+
+### Behoben
+
+- **Absturz beim Tabellenwechsel/-bearbeiten:** Ein Absturz beim Ansatzwechsel oder beim Bearbeiten einer unmittelbar
+  zuvor verschobenen oder entfernten Tabellenzeile wurde behoben.
 
 ## 1.2.2 – 5. November 2026 (macOS und Linux)
 

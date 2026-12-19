@@ -2,26 +2,167 @@
 
 🇩🇪 [Deutsche Version](CHANGELOG.de.md)
 
+## 1.6.1 – 19 December 2026 (macOS)
+
+### AI chat
+
+- **Optional Shell / Python access for shared files (opt-in, default off):** a new persistent toggle in the chat
+  sidebar lets you allow `run_command`, Shell and Python strictly for listing shared folders, extracting archives
+  (e.g. `.zip`) into a temporary/scratch directory, and reading, analyzing or plotting files including binary raw data
+  (e.g. Bruker NMR `fid`/`1r`). When enabled, an orange **“Shell / Python active”** badge with a one-click disable
+  button appears above the composer.
+  - **Off (default):** unchanged strict restriction (no Shell, no `run_command`, no Python) and `--mode plan`.
+  - **On:** runs inside `--sandbox` with `--mode auto`, `command(*)` in `permissions.allow`, and an explicit
+    `permissions.deny` list (`rm`, `rmdir`, `sudo`, `chmod`, `chown`, `curl`, `wget`, `ssh`, `scp`). Original files
+    must not be modified, and all 20 native ChemJournal tools remain strictly restricted to the JSON protocol (no
+    Shell/MCP). Active opt-in is now also preserved across follow-up turns after native tool calls.
+- **`Shift + Enter` inserts a newline without sending:** the composer now uses a dedicated AppKit `NSTextView` wrapper
+  (`keyCode` 36 and Numpad 76 with Shift or Option insert `\n` at the cursor or replace the active selection).
+  `Enter` and `⌘↩` still send; `Tab` and `Shift + Tab` keep focus navigation; active IME composition
+  (`hasMarkedText`) is never interrupted. Height grows smoothly up to 10 lines with side-effect-free measurement
+  (preventing auto-scroll jumps or line jitter when typing spaces or text).
+- **Inline local images & plots:** Markdown images (`![alt](/path/to/plot.png)` or `file://`) and local image links
+  from allowed directories (Antigravity brain folders, ChemJournal AI workspace, temp folders, and folders listed in
+  `Freigaben.txt`) now render directly inline (`.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.svg` up to 15 MB) with a
+  cached Base64 data URI and a light backdrop for dark-mode readability of matplotlib plots. Clicking an image or its
+  local link opens the original file in Preview. Filenames with underscores are protected from italic formatting, and
+  code blocks stay untouched.
+
+### Fixed
+
+- **Chat message overflow:** long unbroken strings (such as `nmr_simulate` JSON notice boxes and long `file://`
+  paths) no longer spill past chat bubbles or the window edge (`box-sizing: border-box`, `overflow-wrap: anywhere`,
+  `overflow-x: hidden`, and width-bounded `pre`, `table` and display MathJax containers).
+
+## 1.6.0 – 15 December 2026 (macOS)
+
+### Offline NMR simulator
+
+- **8×–45× faster simulation engine:** conformer and quantum-mechanical solver optimizations reduce average runtime
+  across a 91-molecule benchmark from ~785 ms to ~96–104 ms (e.g. testosterone from 45.7 s down to ~0.6–0.7 s) with
+  no accuracy loss.
+- **2D NMR spectra end-to-end:** added interactive **COSY**, multiplicity-edited **HSQC** (distinguishing CH/CH₃ from
+  CH₂), and 3D-Karplus **HMBC** correlation spectra in both backend and spectrum viewer.
+- **Local 3D-MPNN graph neural network + MLP shift ensemble:** integrated a pure-NumPy 3D message-passing neural
+  network alongside the existing MLP and NMRShiftDB2 HOSE predictors – still 100 % offline on CPU.
+- **Measured accuracy gains (91-molecule benchmark sprint):** calibrated Haasnoot–de Leeuw–Altona Karplus parameters,
+  nucleus-aware HOSE/MLP blending, and functional-group ¹H/¹³C increments reduced errors on the 19-molecule
+  ChemJournal reference set (¹H MAE 0.237 → 0.212 ppm, ¹³C MAE 2.291 → 2.076 ppm, J MAE 0.917 → 0.810 Hz;
+  long-range ⁴J+ MAE 0.374 → 0.206 Hz).
+
+## 1.5.1 – 8 December 2026 (macOS)
+
+### AI chat & lab tools
+
+- **Multiple named conversations:** create, switch between and rename separate Antigravity chats with independent
+  history, sessions and drafts. Existing single-chat transcripts migrate automatically.
+- **Folder sharing & local raw-data helpers:** share files or folders via `Freigaben.txt` (single files are isolated
+  as temporary copies). ChemJournal indexes shared filenames, searches local PDF/text/Markdown literature directly
+  with file and page references, and reads Bruker `acqus` metadata from nested `.zip` archives locally.
+- **Native ChemJournal lab tools:** added 20 structured JSON tools (search, calculator, unit conversion, reagent and
+  yield math, Smart Extract, CAS lookup, inventory lookup, analysis methods, NMR parse/solvents/simulate/JCAMP export,
+  structure analyze/export, PDF/experiment export, open tool views) with automatic fallback if an external tool call
+  is auto-denied.
+
+### Units & PDF export
+
+- **UV/Vis concentration units:** switch between `mol/L`, `mM` and `µM` in UV/Vis entries (values stay stored in base
+  unit `mol/L` with 4-digit display formatting). Both the analysis card summary and PDF export follow the selected
+  unit.
+
+## 1.5.0 – 28 November 2026 (macOS)
+
+### Built-in offline NMR simulator
+
+- **Replaces the external website link** with a fully embedded, 100 % offline quantum-mechanical ¹H, ¹³C and DEPT-135
+  NMR simulator directly inside ChemJournal (OpenChemLib 2D structure editor with stereochemistry, RDKit ETKDGv3
+  conformer ensembles with Boltzmann weighting, NMRShiftDB2 HOSE + ML hybrid shifts, Haasnoot–de Leeuw–Altona
+  couplings, exact spin-Hamiltonian simulation including second-order effects, interactive zoom/scaling/integrals,
+  D₂O shake, solvent residual peaks, bidirectional atom-signal highlighting, and ACS/RSC/JCAMP-DX/CSV/SVG/JSON
+  export).
+- **Automatic local server lifecycle:** starts the local simulation backend automatically when opening the NMR tab
+  (fixing a startup `Swift.CancellationError` race condition).
+- **Named projects & multi-tab workflow:** save and reopen named molecule/simulation projects so structures do not
+  need to be redrawn, and open multiple NMR tabs simultaneously.
+
 ## 1.4.0 – 28 November 2026 (macOS)
 
-- Continue an AI conversation after reopening ChemJournal. Antigravity uses a dedicated ChemJournal project. The selected agent receives journal text and measurements as context. Linked files are referenced by name.
-- Select multiple experiments in the desired order and export them as one PDF. Right-click a tag to change its color, rename it or delete it.
-- Choose which fields to include when duplicating an experiment. Yield, observations and analysis are off by default. Analysis cards support several levels of nesting, with horizontal drag distance controlling the intended depth.
-- Link an XLSX, CSV or TSV inventory to a project and map its CAS and location columns. The reagent table looks up storage locations by CAS number and offers a choice when several match. Drag the storage column wider to read long entries.
-- NMR Simulation, SciFinder and the selected assistant have separate toolbar buttons. Choose the assistant in Settings. Click anywhere on the additional-details or copy-options heading to expand it.
-- Daily backups cover the last 30 days. One rolling monthly backup also survives longer breaks. An older monthly copy is retired only after ChemJournal verifies its replacement.
+### AI chat & dedicated workspace
+
+- **Persistent conversations:** resume AI conversations right where you left off after reopening ChemJournal.
+  Antigravity now runs inside a dedicated ChemJournal project.
+- **Rich journal context:** the selected agent receives up-to-date journal text and measurements as context (synced
+  only when changed); linked analysis files are referenced by filename without exposing unrelated folders.
+- **Separate toolbar buttons:** NMR Simulation, SciFinder and the configured AI assistant each have their own toolbar
+  button; choose the active assistant and chat mode in *Settings › General*.
+
+### Project chemical inventory
+
+- **Link XLSX, CSV or TSV inventories per project:** map the CAS and storage-location columns once; the reagent table
+  automatically looks up storage locations by CAS number and lets you pick when multiple bottles/locations match.
+- **Wider storage column:** drag the storage column wider to read long cabinet or shelf descriptions comfortably.
+
+### PDF export, duplication & tags
+
+- **Batch PDF export:** select multiple experiments across the journal, arrange them in the desired order and export
+  them as one combined PDF while preserving each experiment's project header, page breaks and footer.
+- **Selective duplication:** choose exactly which fields to include when duplicating an experiment (yield, observations
+  and analysis entries are unchecked by default).
+- **Tag management:** right-click any tag to change its color, rename it or delete it across the entire journal.
+
+### Purification & analysis
+
+- **Multi-level nesting:** nest analysis cards several levels deep; the horizontal drag distance determines the
+  intended indentation level, and outdenting moves the whole branch cleanly.
+- **Easier expansion:** click anywhere on the “Additional details” or copy-options heading row to toggle it open or
+  closed.
+
+### Backups & reliability
+
+- **Daily + rolling monthly backups:** keeps daily backups for the last 30 days plus one rolling monthly backup that
+  survives longer breaks. An older monthly backup is only retired after its replacement has been verified readable.
 
 ## 1.3.0 – 25 November 2026 (macOS)
 
-- Reworked the workup and analysis forms. Frequently used fields appear first, with additional details available on demand. Liquid–liquid extraction and HPLC/UHPLC have dedicated forms.
-- Added cyclic voltammetry with electrode and electrolyte details, scan parameters, and peak-potential evaluation. HPLC, GC-MS and LC-MS have distinct method icons.
-- Earlier analysis entries retain their recorded values and linked files when opened in the revised forms. Calculations such as optical rotation and Stern–Volmer fits now check the required inputs.
+### Purification & analysis forms
+
+- **Streamlined card layouts:** frequently used fields now appear at the top of each form, while secondary parameters
+  live inside a collapsible “Additional details” section.
+- **New dedicated forms:** added tailored forms for **liquid–liquid extraction** and **HPLC/UHPLC**.
+- **Cyclic voltammetry (CV):** new method capturing electrodes, electrolyte, scan parameters and peak-potential
+  evaluation, complete with an interactive voltammogram view and embedded vector graphics in PDF exports.
+- **Distinct method icons:** added custom icons for CV and HPLC and refined the GC-MS and LC-MS icons for quick
+  visual distinction.
+
+### Validation & compatibility
+
+- **Safer calculations:** optical rotation and Stern–Volmer fits now validate all required inputs before computing.
+- **Backward compatibility:** older analysis entries keep all previously recorded values and linked files when opened
+  in the revised forms.
 
 ## 1.2.3 – 24 November 2026 (macOS)
 
-- Show an optional storage column beside the reagent name. Tick a reagent as added, or drag the whole row to change its position. The reference reagent and its calculated equivalents stay consistent.
-- Fixed a crash that could occur when switching experiments or editing a table after a row had moved or been removed.
-- Since the previous public release, the Mac app also includes integrated web tools and AI chat, Stern–Volmer analysis with a plot, and improved unit formatting in PDF exports.
+### Reagent table
+
+- **Optional “Storage” column** next to the reagent name for quick bench reference.
+- **Check off added reagents:** tick each reagent once weighed/added to track progress during a reaction.
+- **Drag entire rows to reorder:** move reagents up or down smoothly while keeping the reference reagent and all
+  calculated equivalents consistent.
+
+### Integrated tools, analysis & formatting
+
+- **Integrated web tools & AI chat:** open NMR prediction, SciFinder and your preferred AI assistant as tabs inside
+  ChemJournal, or chat directly with locally installed agents (Claude Code, Codex, Antigravity) with model selection
+  and login status in *Settings › General*.
+- **Stern–Volmer analysis:** new method in “Purification & analysis” with its own icon, linear fit evaluation and
+  plot.
+- **LaTeX & PDF export improvements:** LaTeX formula rendering across text fields, analysis cards and PDF summaries
+  (with plain-text titles in the sidebar) and cleaner unit formatting for `n`, `V` and `m` in PDF exports.
+
+### Fixed
+
+- **Crash on table edits/switching:** resolved a crash that could occur when switching experiments or editing a table
+  right after a row had been moved or removed.
 
 ## 1.2.2 – 5 November 2026 (macOS and Linux)
 
