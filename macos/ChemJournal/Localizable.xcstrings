@@ -3431,16 +3431,6 @@
         }
       }
     },
-    "Wiederfindung": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Recovery"
-          }
-        }
-      }
-    },
     " ber.": {
       "localizations": {
         "en": {

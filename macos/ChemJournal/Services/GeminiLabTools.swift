@@ -2,6 +2,19 @@ import AppKit
 import Foundation
 
 struct LabToolCall: Decodable {
+    private enum FlexString: Decodable {
+        case value(String)
+        init(from decoder: Decoder) throws {
+            let c = try decoder.singleValueContainer()
+            if let s = try? c.decode(String.self) { self = .value(s) }
+            else if let i = try? c.decode(Int.self) { self = .value(String(i)) }
+            else if let d = try? c.decode(Double.self) { self = .value(String(d)) }
+            else if let b = try? c.decode(Bool.self) { self = .value(String(b)) }
+            else { throw DecodingError.typeMismatch(String.self, .init(codingPath: decoder.codingPath, debugDescription: "Unsupported value type")) }
+        }
+        var string: String { switch self { case .value(let s): return s } }
+    }
+
     let chemjournal: String
     let tool: String
     var text: String?
@@ -14,6 +27,34 @@ struct LabToolCall: Decodable {
     var values: [String:String]?
     var frequency: Double?
     var solvent: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case chemjournal, tool, text, method, format, folder, action, terms, ids, values, frequency, solvent
+    }
+
+    init(chemjournal: String, tool: String, text: String? = nil, method: String? = nil, format: String? = nil,
+         folder: String? = nil, action: String? = nil, terms: [String]? = nil, ids: [UUID]? = nil,
+         values: [String:String]? = nil, frequency: Double? = nil, solvent: String? = nil) {
+        self.chemjournal = chemjournal; self.tool = tool; self.text = text; self.method = method
+        self.format = format; self.folder = folder; self.action = action; self.terms = terms
+        self.ids = ids; self.values = values; self.frequency = frequency; self.solvent = solvent
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        chemjournal = try c.decode(String.self, forKey: .chemjournal)
+        tool = try c.decode(String.self, forKey: .tool)
+        text = try c.decodeIfPresent(String.self, forKey: .text)
+        method = try c.decodeIfPresent(String.self, forKey: .method)
+        format = try c.decodeIfPresent(String.self, forKey: .format)
+        folder = try c.decodeIfPresent(String.self, forKey: .folder)
+        action = try c.decodeIfPresent(String.self, forKey: .action)
+        terms = try c.decodeIfPresent([String].self, forKey: .terms)
+        ids = try c.decodeIfPresent([UUID].self, forKey: .ids)
+        values = try c.decodeIfPresent([String: FlexString].self, forKey: .values)?.mapValues(\.string)
+        frequency = try c.decodeIfPresent(Double.self, forKey: .frequency)
+        solvent = try c.decodeIfPresent(String.self, forKey: .solvent)
+    }
 
     static func parse(_ reply: String, token: String) -> Self? {
         var s = reply.trimmingCharacters(in: .whitespacesAndNewlines)

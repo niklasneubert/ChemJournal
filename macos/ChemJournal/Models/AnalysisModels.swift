@@ -427,7 +427,7 @@ nonisolated extension AnalysisMethod: Codable {
     }
 }
 
-/// Ein berechneter Wert im Formular ("Δ = −0.9 ppm", "Wiederfindung 72 %").
+/// Ein berechneter Wert im Formular ("Δ = −0.9 ppm", "Ausbeute 72 %").
 nonisolated struct AnalysisResult: Hashable, Sendable {
     let label: String
     let value: String
@@ -702,7 +702,7 @@ nonisolated struct AnalysisEntry: Identifiable, Hashable, Codable, Sendable {
 
     private func recovery(from crudeKey: String, to productKey: String) -> [AnalysisResult] {
         guard let crude = number(crudeKey), let product = number(productKey), crude > 0 else { return [] }
-        return [AnalysisResult(label: String(localized: "Wiederfindung"), value: String(format: "%.0f %%", product / crude * 100))]
+        return [AnalysisResult(label: String(localized: "Ausbeute"), value: String(format: "%.0f %%", product / crude * 100))]
     }
 
     private func number(_ key: String) -> Double? {

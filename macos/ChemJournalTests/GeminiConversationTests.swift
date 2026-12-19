@@ -620,4 +620,18 @@ struct GeminiConversationTests {
         defer { fullSources.cleanUp() }
         #expect(fullSources.folders.contains(ZoteroLibrary.storageURL(in: zDir).resolvingSymlinksInPath()))
     }
+
+    @Test func labToolCallDecodesNumericValuesAndExecutesYield() async throws {
+        let token = UUID().uuidString
+        let raw = "{\"chemjournal\":\"\(token)\",\"tool\":\"yield\",\"values\":{\"referenceAmount\":0.01,\"productAmount\":0.00879,\"molarMass\":184.24}}"
+        let call = try #require(LabToolCall.parse(raw, token: token))
+        #expect(call.tool == "yield")
+        #expect(call.values?["referenceAmount"] == "0.01")
+        #expect(call.values?["productAmount"] == "0.00879")
+        #expect(call.values?["molarMass"] == "184.24")
+        let result = try await GeminiLabTools.execute(call, projects: [], sources: AIJournalWorkspace.Sources())
+        let parsed = try JSONDecoder().decode([String: Double].self, from: Data(result.utf8))
+        #expect(abs((parsed["yield_percent"] ?? 0) - 87.9) < 1e-6)
+        #expect(abs((parsed["theoretical_mass_g"] ?? 0) - 1.8424) < 1e-6)
+    }
 }

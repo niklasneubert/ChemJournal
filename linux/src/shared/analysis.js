@@ -406,7 +406,7 @@
 
   function recovery(e, crudeKey, productKey) {
     const crude = num(e, crudeKey), product = num(e, productKey);
-    return crude !== null && product !== null && crude > 0 ? [{ label: t('Wiederfindung'), value: percent0((product / crude) * 100) }] : [];
+    return crude !== null && product !== null && crude > 0 ? [{ label: t('Ausbeute'), value: percent0((product / crude) * 100) }] : [];
   }
 
   /** Berechnete Werte, sobald die nötigen Felder ausgefüllt sind. */

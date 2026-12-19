@@ -2,28 +2,23 @@
 
 **An electronic lab notebook for synthetic chemistry – native on macOS, also available for Linux.**
 
-ChemJournal keeps your syntheses organised by project, experiment and stage: reagent tables that calculate
-themselves, reaction schemes, procedures with chemical formulas, yields, analysis files – and it turns everything
-into a clean PDF when you need it on paper.
+ChemJournal organises your syntheses by project, experiment and stage: reagent tables that calculate themselves, reaction schemes, procedures with chemical formulas, work-up and analytical cards with linked spectra, an offline quantum-mechanical NMR simulator, a context-aware multi-agent AI assistant with Zotero integration, and clean A4 PDF exports whenever you need your notebook on paper.
 
 > The user interface is in **German** by default and available in **English** (*Settings › General › Language*). 🇩🇪 [Deutsche Version dieser Seite](README.de.md)
 
-> 🤖 **Built with AI:** ChemJournal was programmed with the help of **Google Gemini Flash 3.8** and
-> **Claude Opus 5.5** (Anthropic). See [How this app was made](#how-this-app-was-made).
+> 🤖 **Built with AI:** ChemJournal was programmed with the help of **Google Gemini Flash 3.8** and **Claude Opus 5.5** (Anthropic). See [How this app was made](#how-this-app-was-made).
 
-![ChemJournal overview](docs/screenshots/overview.png)
+![ChemJournal overview – Suzuki-Miyaura cross-coupling CJ-001](docs/screenshots/overview.png)
 
-### See it in action
+### Quick tour
 
-[![ChemJournal demo: reagent table with CAS autofill, search and Smart Extract](docs/demo.gif)](docs/ChemJournal-Demo.mp4)
+[![ChemJournal full demo: Suzuki coupling, reagent table, LaTeX, work-up, chromatography, NMR and CV plot](docs/demo.gif)](docs/ChemJournal-Demo.mp4)
 
-<sub>50-second tour in real time – click for the full-resolution video at 60 fps
-([MP4](docs/ChemJournal-Demo.mp4)).</sub>
+<sub>Full walkthrough recorded with a synthetic example journal (`CJ-001 · Suzuki-Kupplung` and `PC-001 · Stern–Volmer & CV`) – click for the full-resolution video ([MP4](docs/ChemJournal-Demo.mp4)).</sub>
 
 ## Download
 
-Get the latest version from the **[Releases page](../../releases/latest)** – what's new is in the
-**[changelog](CHANGELOG.md)**:
+Get the latest version from the **[Releases page](../../releases/latest)** – what's new is in the **[changelog](CHANGELOG.md)**:
 
 | System | Version | File |
 |---|---|---|
@@ -32,9 +27,7 @@ Get the latest version from the **[Releases page](../../releases/latest)** – w
 | Linux ARM64 | 1.6.3 | [`ChemJournal-1.6.3-arm64.AppImage`](https://github.com/niklasneubert/ChemJournal/releases/download/v1.6.3/ChemJournal-1.6.3-arm64.AppImage) |
 | Linux, as plain archive | 1.6.3 | [`ChemJournal-1.6.3-x64.tar.gz`](https://github.com/niklasneubert/ChemJournal/releases/download/v1.6.3/ChemJournal-1.6.3-x64.tar.gz) / [`ChemJournal-1.6.3-arm64.tar.gz`](https://github.com/niklasneubert/ChemJournal/releases/download/v1.6.3/ChemJournal-1.6.3-arm64.tar.gz) |
 
-**macOS:** open the .dmg and drag ChemJournal into *Applications*. The app is not notarised by Apple (that needs a
-paid developer account), so on first launch macOS will block it once: open *System Settings › Privacy & Security*
-and click **Open Anyway**.
+**macOS:** open the `.dmg` and drag ChemJournal into *Applications*. The app is not notarised by Apple (that needs a paid developer account), so on first launch macOS will block it once: open *System Settings › Privacy & Security* and click **Open Anyway**.
 
 **Linux:** make the AppImage executable and start it – no installation needed:
 
@@ -43,78 +36,104 @@ chmod +x ChemJournal-1.6.3-x86_64.AppImage
 ./ChemJournal-1.6.3-x86_64.AppImage
 ```
 
-Want to try it with data? Import one of the [example experiments](examples/) via
-*Ablage › Ansatz importieren (.chemjournal)*.
+Want to try it with data? Import one of the [example experiments](examples/) via *Ablage › Ansatz importieren (.chemjournal)*.
 
-## Features
+---
 
-- **Projects → experiments → stages**, each stage with its own date, drag & drop between projects and a full-text journal search
-- **Reagent table that does the maths:** enter mass, volume or amount and the rest follows from molar mass,
-  density, purity and equivalents; change the limiting reagent and every other row is recalculated; scale a whole
-  experiment by a factor; click a column's unit to switch between mol/mmol/µmol, ml/µl or g/mg
-- **CAS autofill:** type a CAS number and the molar mass and density are looked up on
-  [PubChem](https://pubchem.ncbi.nlm.nih.gov) – and stored locally, so they appear instantly (and offline) next time
-- **Smart Extract:** paste an experimental procedure from a paper or SI and get the reagent table filled in
-  (German and English, see below)
-- **ChemDraw or ReShiki:** click *In ChemDraw zeichnen*, draw the reaction scheme and press ⌘S – it lands in
-  the experiment as a high-resolution image (the scheme in the screenshots was made this way) and stays editable for
-  7 days. The free, open-source [ReShiki](https://reshiki.com) works the same way (on Linux it is the drawing program). Without either, just drop in or
-  paste any image or PDF
-- **Purification & analysis:** forms for NMR, IR, UV/Vis, EPR, MS, XRD, GC-MS, LC-MS, column chromatography, TLC, GC,
-  recrystallisation, distillation, melting point and optical rotation – with linked spectra, calculated values
-  (Δ ppm, ε, recovery, [α]) and a one-line summary for the experimental section and the PDF; reorder cards by dragging their colored
-  stripe and nest entries under each other (e.g. TLC and column under the product's NMR)
-- **Marks and tags:** star important experiments, give them your own tags and filter the sidebar
-- **Formulas:** write `$…$` LaTeX or `\ce{…}` (mhchem) in summaries, procedures and observations – rendered
-  automatically when you leave the field, entirely offline (bundled MathJax)
-- **Calculator in the toolbar:** a small calculator with an editable calculation line; drag it away by its edge to
-  keep it floating next to your work (decimal point or comma, see *Settings › General*)
-- **Search by chemical:** `n-BuLi` also finds “n-Butyllithium”, “BuLi” and rows that only carry CAS 109-72-8
-- **Yields** against a chosen reference reagent, including theoretical mass
-- **PDF export** on A4 with page numbers, one PDF per experiment or one for a whole project
-- **Version history per experiment**, daily backups that you can **restore with one click**, restore deleted experiments, undo/redo for everything
-- **German or English interface** – German by default, switchable in the settings
-- **Sync** via iCloud Drive (macOS) or any synced folder such as Nextcloud or Dropbox (Linux) – the file format
-  is the same on both platforms
-- Light and dark mode
+## A Complete Experiment, End to End
+
+Every experiment is structured as **Project → Experiment → Stage**, with tags, star marks, full-text chemical search (e.g. `n-BuLi` matches “n-Butyllithium”, “BuLi” and CAS `109-72-8`), drag & drop between projects, version history per entry and one-click daily backups.
+
+- **Reagent table that does the maths:** enter mass, volume or molar amount and the remaining fields update automatically from molar mass, density, purity and equivalents. Add storage location (`Lager`), tick off chemicals as you weigh them in (`Zugegeben`), switch units (`mol/mmol/µmol`, `ml/µl`, `g/mg`) by clicking a column header, scale a whole experiment by a factor, and look up molar mass/density via **CAS autofill** (PubChem, cached locally for instant offline reuse).
+- **Reaction schemes & chemical typesetting:** launch **ChemDraw** or the free, open-source **[ReShiki](https://reshiki.com)** directly from an experiment (⌘S drops the high-resolution image straight into the stage while staying editable for 7 days), or paste any image/PDF. Write `$…$` LaTeX and `\ce{…}` (mhchem) in summaries, procedures and observations – rendered completely offline with bundled MathJax.
+- **Work-up, purification & analytical cards:** dedicated forms for extraction, column chromatography, TLC, GC, recrystallisation, distillation, melting point, optical rotation, NMR, IR, UV/Vis, EPR, MS/HRMS, XRD, GC-MS, LC-MS and cyclic voltammetry. Values such as column yield (`f(x) Ausbeute: 87 %`), HRMS error (`Δ = +1.6 ppm`), `ΔEp`, `|ipa/ipc|` and extinction coefficients are calculated automatically. Drag cards by their colored stripe to reorder or nest them (e.g. TLC directly under a column fraction), and link local spectra or PDF reports right onto each card.
 
 | | |
 |---|---|
-| ![Reagent table](docs/screenshots/tables.png) | ![Procedure, observation and yield](docs/screenshots/yields.png) |
-| ![Smart Extract](docs/screenshots/smart-extract.png) | ![Search by chemical: "toluene" finds "Toluol"](docs/screenshots/search.png) |
-| ![Dark mode](docs/screenshots/dark-mode.png) | ![PDF export](docs/screenshots/pdf-export.png) |
+| ![Reagent table with storage location, CAS numbers and LaTeX procedure](docs/screenshots/tables.png) | ![Product yield, liquid-liquid extraction, column chromatography and nested TLC](docs/screenshots/analysis.png) |
+| ![NMR card with linked PDF report, HRMS with Δ ppm and melting point](docs/screenshots/nmr-card.png) | ![Interactive cyclic voltammetry plot with ΔEp, peak midpoint and |ipa/ipc|](docs/screenshots/plots-cv.png) |
 
-<sub>Screenshots and video: the macOS app (version 1.0) with example data. Linux 1.6.1 has the features of macOS
-1.6.1 and the same file format.</sub>
+---
 
-## Smart Extract
+## Smart Extract & Built-in Calculator
 
-Smart Extract turns a procedure like
+### Smart Extract
 
-> To a solution of aldehyde **1a** (0.10 mmol, 1.0 equiv.) in anhyd. CH₂Cl₂ (0.4 mL) were added indole **2**
-> (0.50 mmol, 5.0 equiv.) and Ag₂CO₃ (0.15 mmol, 1.5 equiv.) …
+Paste an experimental procedure from a paper or Supporting Information and Smart Extract turns it into clean reagent-table rows (name, equivalents, molar amount, volume, mass). It first repairs typical copy-from-PDF artefacts (glued words, `•C`, hyphenation), then uses a rule-based parser combined with a local token-tagging model (Create ML on macOS, equivalent n-gram classifier on Linux) to ignore temperatures, reaction times, concentrations and work-up steps.
 
-into table rows (name, equivalents, amount, volume, mass). It first repairs typical copy-from-PDF artefacts
-(glued words, `•C` instead of `°C`, hyphenation), then a rule-based parser reads number + unit, ignores
-temperatures, times, concentrations, flask sizes and work-up steps, and assigns quantities to names. Deciding
-*what is a chemical name* is done by a small model trained on synthetic sentences (Create ML word tagger on
-macOS, an equivalent n-gram classifier on Linux).
+[![Smart Extract demo: English indole coupling procedure parsed into 4 table rows](docs/smart-extract.gif)](docs/Smart-Extract-Demo.mp4)
 
-[![Smart Extract: paste the procedure above, click Extract – the reagent table fills in](docs/smart-extract.gif)](docs/Smart-Extract-Demo.mp4)
+<sub>Real literature-style text (`4-bromoanisole`, `THF`, `indole`, `Cs₂CO₃`, `80 °C`, `16 h`) parsed locally in real time – nothing leaves your computer ([MP4](docs/Smart-Extract-Demo.mp4)).</sub>
 
-<sub>The paragraph above in the app, in real time: temperature, reaction time and work-up are ignored
-([MP4](docs/Smart-Extract-Demo.mp4)).</sub>
+![Smart Extract modal with procedure text](docs/screenshots/smart-extract.png)
 
-Measured on hand-annotated paragraphs from real papers (`macos/Tools/SmartExtractEval`): **100 % of rows
-correct** (33/33 public cases, 146 rows; also 58/58 on the larger private corpus). On 95 further paragraphs from
-2024/25 open-access articles (CC BY 4.0, via Europe PMC), the 28 held-out ones that were never looked at during
-development come out at **85.7 % of rows completely correct on macOS and 87.5 % on Linux** (before 1.0.3: 83.0 % /
-83.9 %). Everything runs locally – no text leaves your computer.
+Evaluated on hand-annotated paragraphs from real papers (`macos/Tools/SmartExtractEval`): **100 % of rows correct** (33/33 public cases, 146 rows; 58/58 on the extended private corpus). On 28 held-out paragraphs from 2024/25 open-access articles (CC BY 4.0 via Europe PMC) that were never inspected during development, accuracy reaches **85.7 % of rows completely correct on macOS and 87.5 % on Linux**.
 
-## Privacy
+### Built-in Lab Calculator
 
-Your journal is a JSON file on your computer (or in your sync folder). The only network request ChemJournal
-makes is the PubChem lookup, which sends nothing but the CAS number you typed.
+A lightweight toolbar calculator with an editable expression line sits right next to your reagent and yield tables – ideal for quick tare subtractions like weighing a flask before and after isolation (`28.42 - 26.80 = 1.62 g` for `CJ-001`). Drag it away by its edge to keep it floating alongside your work, with configurable decimal point or comma.
+
+[![Calculator demo: tare subtraction 28.42 - 26.80 = 1.62 g above CJ-001](docs/calculator.gif)](docs/Calculator-Demo.mp4)
+
+<sub>Calculating the isolated mass of `4-methoxybiphenyl` (`28.42 − 26.80 = 1.62 g`, matching `1620 mg` / `87.9 %` below) ([MP4](docs/Calculator-Demo.mp4)).</sub>
+
+![Toolbar calculator above product yield row](docs/screenshots/calculator.png)
+
+---
+
+## 100 % Offline Quantum-Mechanical NMR Simulator
+
+Open the built-in NMR simulator right from the toolbar – no browser tab and no external website required. The local Python engine starts automatically on demand and runs 100 % offline on CPU/Apple Silicon, combining **RDKit** ETKDGv3 conformer ensembles with Boltzmann weighting, a local **NMRShiftDB2 HOSE** database + **Neural MLP** shift prediction, Haasnoot–de Leeuw–Altona Karplus couplings, and an **exact isotropic spin-Hamiltonian** solver (including 2nd-order effects like AB, ABX and AA'BB' roofing).
+
+- **Multi-experiment support:** `¹H`, `¹³C{¹H}`, `DEPT-135`, and 2D correlation maps (`COSY`, `HSQC`, `HMBC`)
+- **Interactive editor & spectrum:** OpenChemLib 2D structure editor with stereochemistry, bidirectional atom↔signal highlighting, signal scaling & zoom, solvent residual peaks, D₂O shake, manual δ/J overrides, editable signal table, ACS/RSC experimental-text export, and `.jdx`/JSON/CSV/SVG/PNG export
+- **Projects & tabs:** save named molecules locally to reopen later and keep multiple simulations open simultaneously in tabs
+
+[![Offline QM-NMR simulator demo for 4-methoxybiphenyl: 1H, 13C and COSY](docs/nmr-simulator.gif)](docs/NMR-Simulator-Demo.mp4)
+
+<sub>Simulating `4-methoxybiphenyl` offline in `CDCl₃` at `400 MHz` – switching between `¹H`, `¹³C{¹H}` and `2D-COSY` ([MP4](docs/NMR-Simulator-Demo.mp4)).</sub>
+
+| | | |
+|---|---|---|
+| ![1H-NMR simulation of 4-methoxybiphenyl](docs/screenshots/nmr-simulator.png) | ![13C{1H}-NMR simulation of 4-methoxybiphenyl](docs/screenshots/nmr-13c.png) | ![2D-COSY simulation of 4-methoxybiphenyl](docs/screenshots/nmr-cosy.png) |
+
+---
+
+## Multi-Agent AI Chat with Lab & Zotero Context
+
+ChemJournal includes an optional side-by-side chat tab that connects to local CLI installations of **Claude Code**, **Codex**, or **Antigravity (Gemini)**. Permissions are configured **individually per agent** in Settings – you stay in full control of what each model can read and do.
+
+- **Real context from your lab:** share journal text for the current conversation, attach individual files/folders via the compact **`Freigaben verwalten`** sheet (add via folder picker, grant or revoke permissions instantly with switches), and optionally link your local **Zotero library** read-only – including collection filtering – so the assistant can cite papers and compare your experimental conditions directly against stored PDFs.
+- **Native ChemJournal JSON tools:** `literature`, `search`, `zotero`, `calculator`, `smart_extract`, `cas`, `inventory`, `convert_unit`, `reagent`, `yield`, `methods`, `analysis`, `nmr_simulate`, `nmr_jcamp`, `nmr_parse`, `nmr_solvents`, `structure_analyze`, `structure_export`, `export_pdf`, `export_experiment`, and `open_tool`.
+- **Opt-in Shell / Python sandbox & inline plots:** disabled by default. When explicitly enabled, agents may inspect shared folders, unpack `.zip` archives (e.g. Bruker NMR raw data) into a scratch directory, plot spectra, and display PNG images inline right inside the chat. Press `Shift+Enter` for newlines and `Enter` to send.
+
+| | |
+|---|---|
+| ![Compact Freigaben verwalten manager with folder, NMR data and Zotero library toggles](docs/screenshots/freigaben-zotero.png) | ![AI chat comparing CJ-001 against Miyaura_Suzuki_1995.pdf from the linked Zotero library](docs/screenshots/ai-zotero.png) |
+
+<sub>Left: compact permission sheet with instant enable/revoke switches and Zotero collection picker. Right: live comparison table built from `CJ-001` (`yield` tool → `87.9 %`) and the linked PDF retrieved from the local Zotero library (`zotero` tool).</sub>
+
+---
+
+## Sidebar Multi-Select & Mini-PDF Drag-and-Slide Export
+
+Select multiple experiments directly in the sidebar (with automatic selection reset when leaving selection mode), then reorder them visually in the **`PDF-Vorschau & Reihenfolge`** sheet using real rendered mini-A4 PDF previews. Drag & drop or use the arrow buttons to set the exact page order before exporting a single combined A4 PDF with page numbers.
+
+[![PDF export demo: sidebar multi-select and mini-A4 drag-and-drop preview](docs/pdf-preview.gif)](docs/PDF-Export-Demo.mp4)
+
+<sub>Selecting three experiments across projects, checking their rendered page counts (`2 S.`, `1 S.`, `1 S.`) and exporting a combined report ([MP4](docs/PDF-Export-Demo.mp4)).</sub>
+
+![PDF preview and reorder sheet showing three mini-A4 pages](docs/screenshots/pdf-preview.png)
+
+---
+
+## Privacy & Sync
+
+- **Local-first storage:** your entire journal lives in a single JSON file on your computer (or in your sync folder via iCloud Drive on macOS or Nextcloud/Dropbox on Linux – identical format on both platforms).
+- **Minimal network activity:** ChemJournal itself only calls PubChem when you type a CAS number (sending only that CAS number). Smart Extract and the QM-NMR simulator run 100 % offline.
+- **Explicit AI & Zotero control:** Zotero libraries are accessed strictly read-only on disk; shared folders and optional Shell/Python access are opt-in and can be toggled off at any time per agent.
+
+---
 
 ## Building from source
 
@@ -130,29 +149,24 @@ xcodebuild -project macos/ChemJournal.xcodeproj -scheme ChemJournal test
 cd linux && npm install && npm run vendor && npm start
 ```
 
+<sub>Note: screenshots and videos were captured on macOS with a synthetic example journal. Linux 1.6.3 provides feature parity and uses the exact same file format.</sub>
+
 ## Repository layout
 
 ```
 macos/      SwiftUI app (Xcode project), tests, Smart Extract evaluation tool
-linux/      Electron app with the same features and file format
-training/   Generator for the Smart Extract training data (synthetic sentences) and the data itself
+linux/      Electron app with matching features and file format
+training/   Generator for the Smart Extract training data (synthetic sentences) and datasets
 examples/   Example experiments to import
-docs/       Screenshots and demo video
+docs/       Demo videos (MP4), preview GIFs and screenshots
 ```
 
 ## How this app was made
 
-ChemJournal is an AI-assisted project: the code for the macOS app, the Linux version, Smart Extract, the
-training-data generator, the bundled offline QM-NMR simulator, the multi-agent AI chat (Claude Code, Codex,
-Antigravity) and the Zotero library integration was written with **Google Gemini Flash 3.8** and
-**Claude Opus 5.5** (Anthropic). The idea, the requirements from day-to-day lab work and all decisions come from me.
-Every feature is covered by automated tests (173 on macOS, 45 on Linux) and the Smart Extract evaluation corpus.
+ChemJournal is an AI-assisted project: the code for the macOS app, the Linux version, Smart Extract, the training-data generator, the bundled offline QM-NMR simulator, the multi-agent AI chat (Claude Code, Codex, Antigravity) and the Zotero library integration was written with **Google Gemini Flash 3.8** and **Claude Opus 5.5** (Anthropic). The idea, the requirements from day-to-day lab work and all decisions come from me. Every feature is covered by automated tests (**174 on macOS, 45 on Linux**) and the Smart Extract evaluation corpus.
 
 ## License
 
-ChemJournal is released under the [MIT License](LICENSE). Bundled third-party software: MathJax (Apache 2.0),
-Preact (MIT), htm (Apache 2.0), pdf.js (Apache 2.0), Electron (MIT) – license texts in
-`linux/src/renderer/vendor/` and `macos/ChemJournal/Resources/MathJax/`.
+ChemJournal is released under the [MIT License](LICENSE). Bundled third-party software: MathJax (Apache 2.0), Preact (MIT), htm (Apache 2.0), pdf.js (Apache 2.0), Electron (MIT) – license texts in `linux/src/renderer/vendor/` and `macos/ChemJournal/Resources/MathJax/`.
 
-ChemJournal is a personal project, not affiliated with Apple, PubChem or any publisher. Always double-check
-calculated quantities before you weigh anything out.
+ChemJournal is a personal project, not affiliated with Apple, PubChem, Zotero or any publisher. Always double-check calculated quantities before you weigh anything out.

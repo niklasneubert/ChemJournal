@@ -503,7 +503,6 @@
   "Wellenlänge": "Wavelength",
   "Wert ändern – gilt danach als eigene Eingabe": "Change value – then counts as your own entry",
   "Wieder automatisch im Suchpfad und in ~/Applications suchen": "Search automatically again in the search path and in ~/Applications",
-  "Wiederfindung": "Recovery",
   "Wählen …": "Choose…",
   "Zeichenprogramm": "Drawing program",
   "Zeichnung aus ReShiki importieren": "Import Drawing from ReShiki",

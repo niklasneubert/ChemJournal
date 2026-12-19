@@ -94,7 +94,7 @@ struct AnalysisTests {
         #expect(e.summary == "HRMS (ESI): m/z [M+H]⁺ ber. für C20H13F4N2: 345.1015, gef.: 345.1012 (Δ = −0.9 ppm)")
     }
 
-    @Test("Säule und Umkristallisation: Wiederfindung; UV/Vis: ε")
+    @Test("Säule und Umkristallisation: Ausbeute; UV/Vis: ε")
     func computed() {
         let column = AnalysisEntry(method: .column, values: ["crudeMass": "250", "isolatedMass": "180"])
         #expect(column.results.first?.value == "72 %")
