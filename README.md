@@ -142,10 +142,11 @@ docs/       Screenshots and demo video
 
 ## How this app was made
 
-ChemJournal is an AI-assisted project: the code for the macOS app, the Linux version, Smart Extract and the
-training-data generator was written with **Google Gemini Flash 3.8** and **Claude Opus 5.5** (Anthropic). The idea,
-the requirements from day-to-day lab work and all decisions come from me.
-Every feature is covered by automated tests (118 on macOS, 23 on Linux) and the Smart Extract evaluation corpus.
+ChemJournal is an AI-assisted project: the code for the macOS app, the Linux version, Smart Extract, the
+training-data generator, the bundled offline QM-NMR simulator, the multi-agent AI chat (Claude Code, Codex,
+Antigravity) and the Zotero library integration was written with **Google Gemini Flash 3.8** and
+**Claude Opus 5.5** (Anthropic). The idea, the requirements from day-to-day lab work and all decisions come from me.
+Every feature is covered by automated tests (173 on macOS, 45 on Linux) and the Smart Extract evaluation corpus.
 
 ## License
 

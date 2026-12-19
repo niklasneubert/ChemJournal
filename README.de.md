@@ -115,10 +115,11 @@ PubChem-Suche, und die enthält nur die eingetippte CAS-Nummer.
 
 ## Wie die App entstanden ist
 
-ChemJournal ist ein KI-gestütztes Projekt: Der Code der Mac-App, der Linux-Version, von Smart Extract und des
-Trainingsdaten-Generators wurde mit **Google Gemini Flash 3.8** und **Claude Opus 5.5** (Anthropic) geschrieben.
-Idee, Anforderungen aus dem Laboralltag und alle Entscheidungen kommen von mir.
-Jede Funktion ist durch automatische Tests abgedeckt (118 unter macOS, 23 unter Linux) und durch das
+ChemJournal ist ein KI-gestütztes Projekt: Der Code der Mac-App, der Linux-Version, von Smart Extract, des
+Trainingsdaten-Generators, des eingebündelten Offline-QM-NMR-Simulators, des Multi-Agenten-KI-Chats (Claude Code,
+Codex, Antigravity) sowie der Zotero-Bibliotheksintegration wurde mit **Google Gemini Flash 3.8** und
+**Claude Opus 5.5** (Anthropic) geschrieben. Idee, Anforderungen aus dem Laboralltag und alle Entscheidungen kommen
+von mir. Jede Funktion ist durch automatische Tests abgedeckt (173 unter macOS, 45 unter Linux) und durch das
 Smart-Extract-Testkorpus.
 
 ## Lizenz
