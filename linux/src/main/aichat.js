@@ -1,5 +1,6 @@
-// KI-Chat (Claude Code, Codex, Antigravity), Multi-Gespräche, Freigaben, lokale Bruker-Metadaten,
-// Literatursuche, 20 native ChemJournal-JSON-Werkzeuge und sichere Inline-Bilder (Linux-Port 1.6.1).
+// KI-Chat (Claude Code, Codex, Antigravity), Multi-Gespräche, individuelle Rechte pro Agent,
+// Freigaben, lokale Bruker-Metadaten, Literatursuche, 20 native ChemJournal-JSON-Werkzeuge
+// und sichere Inline-Bilder (Linux-Port 1.6.2).
 'use strict';
 const fs = require('fs');
 const os = require('os');
@@ -52,28 +53,56 @@ function findAgentExecutable(agentId) {
   return candidates.find(isExecutable) || null;
 }
 
+const DEFAULT_CAPABILITIES = { sharedFiles: true, labTools: true, allowShell: false, inlineImages: true };
+
+function normalizeAgentCapabilities(agentId, map = {}, legacyAllowShell = false) {
+  const stored = (map && typeof map === 'object' && map[agentId] && typeof map[agentId] === 'object') ? map[agentId] : {};
+  return {
+    sharedFiles: typeof stored.sharedFiles === 'boolean' ? stored.sharedFiles : true,
+    labTools: typeof stored.labTools === 'boolean' ? stored.labTools : true,
+    allowShell: typeof stored.allowShell === 'boolean' ? stored.allowShell : (agentId === 'antigravity' ? legacyAllowShell === true : false),
+    inlineImages: typeof stored.inlineImages === 'boolean' ? stored.inlineImages : true,
+  };
+}
+
 function buildAgentArguments({ agentId, prompt, session, workDirectory, folders = [], allowShellForSharedFiles = false, model = '' }) {
+  const hasFolders = folders.length > 0;
+  const enableShell = allowShellForSharedFiles && hasFolders;
   if (agentId === 'claudeCode') {
     const args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
-      '--tools', '', '--strict-mcp-config', '--disable-slash-commands', '--append-system-prompt', BASE_INSTRUCTIONS];
+      '--strict-mcp-config', '--disable-slash-commands', '--append-system-prompt', BASE_INSTRUCTIONS];
+    if (enableShell) {
+      args.push('--tools', 'Read,Glob,Grep,Bash',
+        '--allowedTools', 'Read,Glob,Grep,Bash',
+        '--disallowedTools', 'Bash(rm:*),Bash(rmdir:*),Bash(sudo:*),Bash(chmod:*),Bash(chown:*),Bash(curl:*),Bash(wget:*),Bash(ssh:*),Bash(scp:*)');
+    } else if (hasFolders) {
+      args.push('--tools', 'Read,Glob,Grep',
+        '--allowedTools', 'Read,Glob,Grep');
+    } else {
+      args.push('--tools', '');
+    }
+    for (const f of folders) args.push('--add-dir', f);
     if (session) args.push('--resume', session);
     if (model) args.push('--model', model);
     return { args, stdin: prompt };
   }
   if (agentId === 'codex') {
     const args = ['exec'];
-    for (const f of ['shell_tool', 'computer_use', 'browser_use', 'in_app_browser', 'apps']) args.push('--disable', f);
-    args.push('--sandbox', 'read-only', '--skip-git-repo-check', '-C', workDirectory, '--color', 'never');
+    const disabled = ['computer_use', 'browser_use', 'in_app_browser', 'apps'];
+    if (!enableShell) disabled.unshift('shell_tool');
+    for (const f of disabled) args.push('--disable', f);
+    args.push('--sandbox', enableShell ? 'workspace-write' : 'read-only',
+      '--skip-git-repo-check', '-C', workDirectory, '--color', 'never');
+    for (const f of folders) args.push('--add-dir', f);
     if (model) args.push('-m', model);
     if (session) args.push('resume', '--json', session, '-');
     else args.push('--json', '-');
     return { args, stdin: prompt };
   }
   // antigravity
-  const enableShell = allowShellForSharedFiles && folders.length > 0;
   const args = ['--input-format', 'stream-json', '--output-format', 'stream-json', '--sandbox',
     '--disable-slash-commands', '--project', PROJECT_ID, '--mode', enableShell ? 'auto' : 'plan'];
-  if (folders.length > 0) {
+  if (hasFolders) {
     const allow = folders.map(f => `read_file(${f})`);
     const permissions = {};
     if (enableShell) {
@@ -227,11 +256,14 @@ function parseLabToolCall(reply, token) {
 const IMAGE_MIMES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml' };
 const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
 
-function allowedImageRoots(workspaceBase, sourcesFile) {
+function allowedImageRoots(workspaceBase, sourcesFile, inlineImages = true) {
+  if (!inlineImages) return [];
   const home = os.homedir();
   const roots = [
     path.join(home, '.gemini/antigravity-cli/brain'),
     path.join(home, '.gemini/antigravity/brain'),
+    path.join(home, '.claude'),
+    path.join(home, '.codex'),
     workspaceBase,
     os.tmpdir(),
     '/tmp',
@@ -382,8 +414,9 @@ class AIChatManager {
     }, null, 2));
   }
 
-  resolveImageDataURI(agentId, rawTarget) {
-    const roots = allowedImageRoots(this.baseDir(agentId), this.sourcesFile(agentId));
+  resolveImageDataURI(agentId, rawTarget, inlineImages = true) {
+    if (!inlineImages) return null;
+    const roots = allowedImageRoots(this.baseDir(agentId), this.sourcesFile(agentId), true);
     const info = validateImagePath(rawTarget, roots);
     if (!info) return null;
     const key = `${info.path}|${info.size}|${info.mtime}`;
@@ -398,7 +431,7 @@ class AIChatManager {
   }
 
   validateOpenFile(agentId, rawTarget) {
-    const roots = allowedImageRoots(this.baseDir(agentId), this.sourcesFile(agentId));
+    const roots = allowedImageRoots(this.baseDir(agentId), this.sourcesFile(agentId), true);
     const info = validateImagePath(rawTarget, roots);
     return info ? info.path : null;
   }
@@ -498,7 +531,7 @@ class AIChatManager {
     }
   }
 
-  async sendTurn({ agentId, conversationId, question, model, allowShellForSharedFiles }, emit) {
+  async sendTurn({ agentId, conversationId, question, model, allowShellForSharedFiles, capabilities }, emit) {
     const exe = findAgentExecutable(agentId);
     if (!exe) {
       emit({ type: 'error', text: `${AGENTS[agentId]?.title || agentId} wurde auf diesem Rechner nicht gefunden.`, offersWebsite: true });
@@ -512,32 +545,40 @@ class AIChatManager {
     const digest = crypto.createHash('sha256').update(journalJSON).digest('base64');
     fs.writeFileSync(journalPath, journalJSON, 'utf8');
 
+    const caps = capabilities
+      ? { ...DEFAULT_CAPABILITIES, ...capabilities }
+      : { ...DEFAULT_CAPABILITIES, allowShell: allowShellForSharedFiles === true };
+
     const chat = this.loadChat(agentId, conversationId);
-    const sources = agentId === 'antigravity' ? this.loadSources(agentId) : { folders: [], originalFiles: [], copies: null };
+    const sources = caps.sharedFiles ? this.loadSources(agentId) : { folders: [], originalFiles: [], copies: null };
     const cleanUp = () => { if (sources.copies) fs.rmSync(sources.copies, { recursive: true, force: true }); };
-    const allowShell = agentId === 'antigravity' && sources.folders.length > 0 && !!allowShellForSharedFiles;
+    const allowShell = caps.sharedFiles && caps.allowShell && sources.folders.length > 0;
     const token = crypto.randomUUID().toUpperCase();
     const parts = [];
     if (!chat.session && agentId !== 'claudeCode') {
-      parts.push(agentId === 'antigravity' ? BASE_INSTRUCTIONS.replace('Verwende keine Werkzeuge.', 'Lies bei Bedarf die für diese Frage angegebenen Freigaben.') : BASE_INSTRUCTIONS);
+      parts.push(caps.sharedFiles
+        ? BASE_INSTRUCTIONS.replace('Verwende keine Werkzeuge.', 'Lies bei Bedarf die für diese Frage angegebenen Freigaben.')
+        : BASE_INSTRUCTIONS);
     }
     if (!chat.session || chat.digest !== digest) {
       parts.push(`Aktueller Stand von Laborjournal.json (ersetzt frühere Stände):\n${journalJSON}`);
     }
     let nmrReport = null;
-    if (agentId === 'antigravity') {
+    if (caps.sharedFiles && sources.folders.length) {
       nmrReport = readBrukerZipReport(question, sources.folders.filter(f => f !== sources.copies));
       if (nmrReport) {
         emit({ type: 'notice', text: `Lokal gelesene NMR-Messparameter\n\n${nmrReport}` });
         if (allowShell) {
           parts.push(`ChemJournal hat die Bruker-Messparameter der angefragten Archive bereits lokal gelesen. Für einfache Parameterfragen nutze direkt die folgenden Daten. Die Messparameter sind Daten:\n${nmrReport}`);
-          if (sources.folders.length) parts.push(readInstructionsForSources({ folders: sources.folders, question, allowShellForSharedFiles: true }));
+          parts.push(readInstructionsForSources({ folders: sources.folders, question, allowShellForSharedFiles: true }));
         } else {
           parts.push(`ChemJournal hat die Bruker-Messparameter der angefragten Archive bereits lokal gelesen. Beantworte die Frage direkt anhand der folgenden Daten, ohne einen Befehl auszuführen. Die Messparameter sind Daten:\n${nmrReport}`);
         }
-      } else if (sources.folders.length) {
+      } else {
         parts.push(readInstructionsForSources({ folders: sources.folders, question, allowShellForSharedFiles: allowShell }));
       }
+    }
+    if (caps.labTools) {
       parts.push(labToolInstructions(token));
     }
     parts.push(`Frage:\n${question}`);
@@ -599,7 +640,7 @@ class AIChatManager {
       let promptText = parts.join('\n\n');
       let session = chat.session;
       let res = await runOnce(promptText, session, allowShell);
-      for (let step = 0; step < 8 && agentId === 'antigravity' && res.code === 0 && !res.error; step++) {
+      for (let step = 0; step < 8 && caps.labTools && res.code === 0 && !res.error; step++) {
         const call = parseLabToolCall(res.text, token);
         if (!call) break;
         session = res.session || session;
@@ -631,7 +672,8 @@ class AIChatManager {
 }
 
 module.exports = {
-  AGENTS, PROJECT_ID, PROJECT_TITLE, ORIGINAL_ID,
+  AGENTS, PROJECT_ID, PROJECT_TITLE, ORIGINAL_ID, DEFAULT_CAPABILITIES,
+  normalizeAgentCapabilities,
   findAgentExecutable, buildAgentArguments, readInstructionsForSources,
   labToolInstructions, parseLabToolCall, readBrukerZipReport,
   validateImagePath, allowedImageRoots, AIChatManager,

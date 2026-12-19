@@ -107,6 +107,13 @@ private struct AIAgentRows: View {
     @State private var loggedIn: Bool?
     @State private var models: [(id: String, title: String)] = []
     @State private var model = ""
+    @State private var caps = AIAgent.Capabilities(sharedFiles: true, labTools: true, allowShell: false, inlineImages: true)
+
+    private func updateCap(_ name: String, _ value: Bool) {
+        agent.setCapability(name, value)
+        caps = agent.capabilities()
+        NotificationCenter.default.post(name: NSNotification.Name("aiCapabilitiesChanged"), object: agent)
+    }
 
     var body: some View {
         Group {
@@ -142,8 +149,32 @@ private struct AIAgentRows: View {
                     .onChange(of: model) { _, new in agent.model = new }
                 }
             }
+            Divider()
+            Text("Rechte & Funktionen für \(agent.title)")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+            Toggle("Ordner- und Dateifreigaben (Freigaben.txt) nutzen", isOn: Binding(
+                get: { caps.sharedFiles },
+                set: { updateCap("sharedFiles", $0) }
+            ))
+            Toggle("Native ChemJournal-Laborwerkzeuge erlauben", isOn: Binding(
+                get: { caps.labTools },
+                set: { updateCap("labTools", $0) }
+            ))
+            Toggle("Shell / Python für Auswertung freigegebener Dateien erlauben", isOn: Binding(
+                get: { caps.allowShell },
+                set: { updateCap("allowShell", $0) }
+            ))
+            .disabled(!caps.sharedFiles)
+            Toggle("Lokale Bilder & Plots inline im Chat anzeigen", isOn: Binding(
+                get: { caps.inlineImages },
+                set: { updateCap("inlineImages", $0) }
+            ))
+            Text("Jeder KI-Agent (Claude Code, Codex, Antigravity) speichert seine Berechtigungen individuell. Shell/Python bleibt standardmäßig ausgeschaltet und schützt Originaldateien durch Sandbox-/Sperrregeln.")
+                .font(.caption).foregroundStyle(.secondary)
         }
         .task(id: agent) {
+            caps = agent.capabilities()
             model = agent.model
             models = agent.builtInModels
             loggedIn = nil
@@ -153,6 +184,9 @@ private struct AIAgentRows: View {
             loggedIn = s
             if !l.isEmpty { models = l }
             if !model.isEmpty, !models.contains(where: { $0.id == model }) { models.append((model, model)) }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("aiCapabilitiesChanged"))) { _ in
+            caps = agent.capabilities()
         }
         // Nach der Anmeldung im Terminal beim Zurückkehren neu prüfen
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in

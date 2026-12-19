@@ -21,6 +21,9 @@ struct ContentView: View {
     /// Filter der Seitenleiste: nur markierte Ansätze und/oder nur Ansätze mit diesem Tag.
     @State private var filterMarked = false
     @State private var filterTag: String?
+    /// Mehrfachauswahl in der Seitenleiste für den gemeinsamen PDF-Export (geordnet).
+    @State private var isSelectingForExport = false
+    @State private var selectedForExport: [UUID] = []
 
     private var projects: [Project] {
         get { store.projects }
@@ -94,36 +97,56 @@ struct ContentView: View {
                     )
                     DisclosureGroup(isExpanded: isExpandedBinding) {
                         ForEach(project.experiments) { experiment in
-                            NavigationLink(value: SidebarItem.experiment(experiment.id)) {
-                                VStack(alignment: .leading) {
-                                    HStack(spacing: 4) {
-                                        Text(experiment.title.isEmpty ? String(localized: "Unbenannter Ansatz") : plainLaTeX(experiment.title)).font(.headline)
-                                        if experiment.isMarked {
-                                            Image(systemName: "star.fill").font(.caption).foregroundStyle(.yellow)
-                                                .accessibilityLabel("Markiert")
-                                        }
-                                    }
-                                    Text(experiment.summary.isEmpty ? String(localized: "Keine Beschreibung") : plainLaTeX(experiment.summary)).font(.subheadline).foregroundColor(.secondary).lineLimit(1)
-                                    Text(experiment.createdAt.appFormatted(date: .long, time: .omitted)).font(.caption2).foregroundColor(.secondary)
-                                    if !experiment.tags.isEmpty {
-                                        HStack(spacing: 4) {
-                                            ForEach(experiment.tags.prefix(3), id: \.self) { TagChip(name: $0, compact: true) }
-                                            if experiment.tags.count > 3 {
-                                                Text(verbatim: "+\(experiment.tags.count - 3)").font(.caption2).foregroundStyle(.secondary)
+                            let rowContent = experimentRowContent(experiment: experiment, hits: results.hits[experiment.id])
+                            Group {
+                                if isSelectingForExport {
+                                    Button { toggleExportSelection(experiment.id) } label: {
+                                        HStack(spacing: 8) {
+                                            Image(systemName: selectedForExport.contains(experiment.id) ? "checkmark.circle.fill" : "circle")
+                                                .foregroundStyle(selectedForExport.contains(experiment.id) ? Color.accentColor : Color.secondary)
+                                                .font(.title3)
+                                            rowContent
+                                            Spacer(minLength: 4)
+                                            if let orderIdx = selectedForExport.firstIndex(of: experiment.id) {
+                                                Text("\(orderIdx + 1)")
+                                                    .font(.caption.bold().monospacedDigit())
+                                                    .foregroundStyle(.white)
+                                                    .frame(minWidth: 20, minHeight: 20)
+                                                    .background(Color.accentColor, in: Circle())
                                             }
                                         }
-                                        .padding(.top, 1)
+                                        .contentShape(Rectangle())
                                     }
-                                    if let hits = results.hits[experiment.id], !hits.isEmpty {
-                                        ForEach(hits.prefix(3), id: \.self) { hit in
-                                            Label(hit.label, systemImage: "magnifyingglass").font(.caption2).foregroundStyle(.tint).lineLimit(1)
+                                    .buttonStyle(.plain)
+                                } else {
+                                    NavigationLink(value: SidebarItem.experiment(experiment.id)) {
+                                        HStack(spacing: 6) {
+                                            rowContent
+                                            if let orderIdx = selectedForExport.firstIndex(of: experiment.id) {
+                                                Spacer(minLength: 2)
+                                                Text("\(orderIdx + 1)")
+                                                    .font(.caption2.bold().monospacedDigit())
+                                                    .foregroundStyle(.white)
+                                                    .frame(minWidth: 18, minHeight: 18)
+                                                    .background(Color.accentColor, in: Circle())
+                                                    .help("Für gemeinsamen PDF-Export markiert (Position \(orderIdx + 1))")
+                                            }
                                         }
-                                        if hits.count > 3 { Text("+ \(hits.count - 3) weitere Treffer").font(.caption2).foregroundStyle(.secondary) }
                                     }
-                                }.padding(.vertical, 4)
+                                }
                             }
                             .draggable(experiment.id.uuidString)
                             .contextMenu {
+                                Button(action: { toggleExportSelection(experiment.id) }) {
+                                    Label(selectedForExport.contains(experiment.id) ? "Aus PDF-Auswahl entfernen" : "Für PDF-Export markieren",
+                                          systemImage: selectedForExport.contains(experiment.id) ? "checkmark.circle.fill" : "checkmark.circle")
+                                }
+                                if !selectedForExport.isEmpty {
+                                    Button(action: exportSidebarSelection) {
+                                        Label("Ausgewählte als PDF exportieren (\(selectedForExport.count)) …", systemImage: "square.and.arrow.up.on.square")
+                                    }
+                                }
+                                Divider()
                                 Button(action: { updateExperiment(experiment.id) { $0.isMarked.toggle() } }) {
                                     Label(experiment.isMarked ? "Markierung entfernen" : "Markieren",
                                           systemImage: experiment.isMarked ? "star.slash" : "star")
@@ -174,9 +197,14 @@ struct ContentView: View {
             // Liste bei jedem Suchbegriff neu aufbauen: Beim Filtern während des Tippens blieben sonst Zeilen aus
             // halb fertigen Übergängen übereinander stehen (Treffer doppelt gezeichnet). Die neue Liste würde den
             // Fokus übernehmen – deshalb geht er ans Suchfeld zurück.
-            .id("\(searchText)|\(filterMarked)|\(filterTag ?? "")")
+            .id("\(searchText)|\(filterMarked)|\(filterTag ?? "")|\(isSelectingForExport)")
             .safeAreaInset(edge: .top) {
                 if isFiltering { filterBanner }
+            }
+            .safeAreaInset(edge: .bottom) {
+                if isSelectingForExport || !selectedForExport.isEmpty {
+                    exportSelectionBar(visibleProjects: results.projects)
+                }
             }
             .searchable(text: $searchText, prompt: "Suchen: Ansatz, Chemikalie, CAS …")
             .searchFocused($searchFieldFocused)
@@ -199,6 +227,14 @@ struct ContentView: View {
                     }
                     .help("Neues Projekt, neuer Ansatz oder Ansatz importieren")
                     filterMenu(tags: tags)
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.15)) {
+                            isSelectingForExport.toggle()
+                        }
+                    } label: {
+                        Label("Auswählen", systemImage: isSelectingForExport ? "checkmark.circle.fill" : "checkmark.circle")
+                    }
+                    .help("Mehrere Ansätze markieren und gemeinsam als PDF exportieren")
                     CalculatorToolbarButton()
                 }
                 WebAppToolbarButtons()
@@ -285,6 +321,94 @@ struct ContentView: View {
         } message: {
             Text(store.loadMessage ?? "")
         }
+    }
+
+    private func experimentRowContent(experiment: Experiment, hits: [SearchHit]?) -> some View {
+        VStack(alignment: .leading) {
+            HStack(spacing: 4) {
+                Text(experiment.title.isEmpty ? String(localized: "Unbenannter Ansatz") : plainLaTeX(experiment.title)).font(.headline)
+                if experiment.isMarked {
+                    Image(systemName: "star.fill").font(.caption).foregroundStyle(.yellow)
+                        .accessibilityLabel("Markiert")
+                }
+            }
+            Text(experiment.summary.isEmpty ? String(localized: "Keine Beschreibung") : plainLaTeX(experiment.summary)).font(.subheadline).foregroundColor(.secondary).lineLimit(1)
+            Text(experiment.createdAt.appFormatted(date: .long, time: .omitted)).font(.caption2).foregroundColor(.secondary)
+            if !experiment.tags.isEmpty {
+                HStack(spacing: 4) {
+                    ForEach(experiment.tags.prefix(3), id: \.self) { TagChip(name: $0, compact: true) }
+                    if experiment.tags.count > 3 {
+                        Text(verbatim: "+\(experiment.tags.count - 3)").font(.caption2).foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.top, 1)
+            }
+            if let hits, !hits.isEmpty {
+                ForEach(hits.prefix(3), id: \.self) { hit in
+                    Label(hit.label, systemImage: "magnifyingglass").font(.caption2).foregroundStyle(.tint).lineLimit(1)
+                }
+                if hits.count > 3 { Text("+ \(hits.count - 3) weitere Treffer").font(.caption2).foregroundStyle(.secondary) }
+            }
+        }.padding(.vertical, 4)
+    }
+
+    private func toggleExportSelection(_ id: UUID) {
+        if let idx = selectedForExport.firstIndex(of: id) {
+            selectedForExport.remove(at: idx)
+        } else {
+            selectedForExport.append(id)
+        }
+    }
+
+    private func exportSelectionBar(visibleProjects: [Project]) -> some View {
+        let visibleIDs = visibleProjects.flatMap(\.experiments).map(\.id)
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Text("\(selectedForExport.count) ausgewählt")
+                    .font(.caption.weight(.semibold))
+                    .monospacedDigit()
+                Spacer(minLength: 4)
+                Button("Alle") {
+                    for id in visibleIDs where !selectedForExport.contains(id) {
+                        selectedForExport.append(id)
+                    }
+                }
+                .buttonStyle(.borderless)
+                .font(.caption)
+                .disabled(visibleIDs.isEmpty)
+                Button("Leeren") { selectedForExport.removeAll() }
+                    .buttonStyle(.borderless)
+                    .font(.caption)
+                    .disabled(selectedForExport.isEmpty)
+                Button("Fertig") {
+                    isSelectingForExport = false
+                    selectedForExport.removeAll()
+                }
+                .buttonStyle(.borderless)
+                .font(.caption)
+            }
+            Button(action: exportSidebarSelection) {
+                Label("Als PDF exportieren", systemImage: "square.and.arrow.up.on.square")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.small)
+            .disabled(selectedForExport.isEmpty || isExporting)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(.bar)
+        .overlay(alignment: .top) { Divider() }
+    }
+
+    private func exportSidebarSelection() {
+        let items = projects.flatMap { project in
+            project.experiments.map { PDFExportItem(project: project.title, experiment: $0) }
+        }
+        let byID = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let ordered = selectedForExport.compactMap { byID[$0] }
+        guard !ordered.isEmpty else { return }
+        exportSelectedPDF(ordered)
     }
 
     // MARK: - Markierung, Tags, Filter
@@ -388,7 +512,10 @@ struct ContentView: View {
         alert.informativeText = String(localized: "Alle \(count) Ansätze in diesem Projekt werden gelöscht. Sie bleiben im Versionsverlauf und lassen sich unter Einstellungen › Gelöschte Ansätze wiederherstellen.")
         alert.alertStyle = .warning; alert.addButton(withTitle: String(localized: "Löschen")); alert.addButton(withTitle: String(localized: "Abbrechen"))
         guard alert.runModal() == .alertFirstButtonReturn else { return }
-        for exp in projects[pIdx].experiments { store.recordBeforeDeletion(exp, in: projects[pIdx]) }
+        for exp in projects[pIdx].experiments {
+            store.recordBeforeDeletion(exp, in: projects[pIdx])
+            selectedForExport.removeAll { $0 == exp.id }
+        }
         if case .project(let sid) = selection, sid == id { selection = nil }
         if case .experiment(let eid) = selection, projects[pIdx].experiments.contains(where: { $0.id == eid }) { selection = nil }
         projects.remove(at: pIdx)
@@ -404,6 +531,7 @@ struct ContentView: View {
         alert.alertStyle = .warning; alert.addButton(withTitle: String(localized: "Löschen")); alert.addButton(withTitle: String(localized: "Abbrechen"))
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         store.recordBeforeDeletion(projects[pIdx].experiments[eIdx], in: projects[pIdx])
+        selectedForExport.removeAll { $0 == id }
         if case .experiment(let sid) = selection, sid == id { selection = nil }
         projects[pIdx].experiments.remove(at: eIdx)
     }

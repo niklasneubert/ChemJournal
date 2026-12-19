@@ -15,7 +15,8 @@ final class AIChatWindow: NSWindow, NSWindowDelegate, NSToolbarDelegate {
 
     init(model: AIChatModel) {
         self.model = model
-        conversations = model.agent == .antigravity ? GeminiConversations(first: model) : nil
+        // Alle drei Agenten (Claude Code, Codex, Antigravity) erhalten benannte Mehr-Gespräche & Freigaben
+        conversations = GeminiConversations(first: model)
         super.init(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 760),
                    styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         isReleasedWhenClosed = false
@@ -94,11 +95,13 @@ final class AIChatWindow: NSWindow, NSWindowDelegate, NSToolbarDelegate {
 
 private struct GeminiChatWindowContent: View {
     @ObservedObject var chats: GeminiConversations
-    @AppStorage(AIJournalWorkspace.allowShellForSharedFilesKey) private var allowShellForSharedFiles = false
+    @State private var allowShellForSharedFiles = false
     @State private var sourceError: String?
     @State private var renameTarget: UUID?
     @State private var enteredName = ""
     @State private var showingRename = false
+
+    private var agent: AIAgent { chats.current.agent }
 
     var body: some View {
         HSplitView {
@@ -128,11 +131,22 @@ private struct GeminiChatWindowContent: View {
                     } catch { sourceError = error.localizedDescription }
                 } label: { Label("Freigaben bearbeiten …", systemImage: "folder.badge.gearshape") }
                 .padding(.horizontal)
-                Toggle("Shell / Python für Auswertung freigegebener Dateien erlauben", isOn: $allowShellForSharedFiles)
+                Toggle("Shell / Python für Auswertung freigegebener Dateien erlauben", isOn: Binding(
+                    get: { allowShellForSharedFiles },
+                    set: { newValue in
+                        allowShellForSharedFiles = newValue
+                        agent.setCapability("allowShell", newValue)
+                        NotificationCenter.default.post(name: NSNotification.Name("aiCapabilitiesChanged"), object: agent)
+                    }
+                ))
                     .font(.caption)
                     .padding(.horizontal)
-                    .help("Erlaubt run_command, Shell und Python ausschließlich zum Auflisten freigegebener Ordner, Entpacken von Archiven in ein temporäres Verzeichnis sowie Auslesen, Auswerten und Plotten von Dateien (inkl. binärer Rohdaten wie Bruker fid/1r). Originaldateien dürfen nicht verändert werden.")
+                    .help("Erlaubt Shell/Python für \(agent.title) ausschließlich zum Auflisten freigegebener Ordner, Entpacken von Archiven in ein temporäres Verzeichnis sowie Auslesen, Auswerten und Plotten von Dateien (inkl. binärer Rohdaten wie Bruker fid/1r). Originaldateien dürfen nicht verändert werden.")
                 if let message = sourceError ?? chats.error { Text(message).font(.caption).foregroundStyle(.red).padding(.horizontal) }
+            }
+            .onAppear { allowShellForSharedFiles = agent.capabilities().allowShell }
+            .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("aiCapabilitiesChanged"))) { _ in
+                allowShellForSharedFiles = agent.capabilities().allowShell
             }
             .padding(.vertical).frame(minWidth: 170, idealWidth: 220, maxWidth: 320)
             AIChatView(model: chats.current).id(chats.selected).frame(minWidth: 360)
@@ -162,7 +176,7 @@ private struct GeminiChatRow: View {
 
 struct AIChatView: View {
     @ObservedObject var model: AIChatModel
-    @AppStorage(AIJournalWorkspace.allowShellForSharedFilesKey) private var allowShellForSharedFiles = false
+    @State private var allowShellForSharedFiles = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -181,12 +195,14 @@ struct AIChatView: View {
             HStack(spacing: 8) {
                 Text("Journaltexte werden für diesen Chat mit \(model.agent.title) geteilt.")
                     .font(.caption).foregroundStyle(.secondary)
-                if model.agent == .antigravity && allowShellForSharedFiles {
+                if allowShellForSharedFiles {
                     HStack(spacing: 4) {
                         Image(systemName: "terminal")
                         Text("Shell / Python aktiv")
                         Button {
                             allowShellForSharedFiles = false
+                            model.agent.setCapability("allowShell", false)
+                            NotificationCenter.default.post(name: NSNotification.Name("aiCapabilitiesChanged"), object: model.agent)
                         } label: {
                             Image(systemName: "xmark.circle.fill")
                         }
@@ -207,6 +223,10 @@ struct AIChatView: View {
             composer
         }
         .background(Color(nsColor: .textBackgroundColor))
+        .onAppear { allowShellForSharedFiles = model.agent.capabilities().allowShell }
+        .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("aiCapabilitiesChanged"))) { _ in
+            allowShellForSharedFiles = model.agent.capabilities().allowShell
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in model.close() }
     }
 

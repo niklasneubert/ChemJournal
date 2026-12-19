@@ -20,6 +20,8 @@ const paths = {
   'chevron.right': '<path d="M9 5l7 7-7 7"/>',
   pencil: '<path d="M15.5 4.5l4 4L8 20H4v-4z"/>',
   'checkmark.circle.fill': '<circle cx="12" cy="12" r="10" fill="currentColor" stroke="none"/><path d="M7.5 12.5l3 3 6-6.5" stroke="#fff" stroke-width="2.2"/>',
+  'checkmark.circle': '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.8 2.8 5.2-5.8"/>',
+  'circle': '<circle cx="12" cy="12" r="9"/>',
   'exclamationmark.triangle.fill': '<path fill="currentColor" stroke="none" d="M12 3.2 1.8 20.5h20.4z"/><path d="M12 9.5v5M12 17.3v.2" stroke="#fff" stroke-width="2.2"/>',
   scale: '<path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/>',
   wand: '<path d="M4 20 16 8M14 6l4 4"/><path d="M18 2v3M21.5 5.5h-3M6 3v2M7 4H5M20 14v2M21 15h-2"/>',

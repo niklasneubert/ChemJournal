@@ -2,6 +2,39 @@
 
 🇬🇧 [English version](CHANGELOG.md)
 
+## 1.6.2 – 19. Dezember 2026 (macOS und Linux)
+
+### KI-Chat
+
+- **Voller Funktions- und Rechte-Gleichstand für Claude Code, Codex und Antigravity:** Alle drei Agenten unterstützen
+  nun mehrere benannte Gespräche, Ordner-/Dateifreigaben (`Freigaben.txt`), lokale Bruker-`acqus`-Auswertung,
+  Dateisuchindex, lokale Literatursuche, alle 20 nativen ChemJournal-JSON-Laborwerkzeuge, optionale
+  Shell-/Python-Freigabe (standardmäßig **AUS**), aktive Warn-Pill sowie sichere Inline-Bilder/Plots (inklusive
+  `~/.claude` und `~/.codex`).
+- **Individuelle Rechte pro Agent in den Einstellungen:** Für `Claude Code`, `Codex` und `Antigravity` lassen sich
+  alle vier Bereiche getrennt und dauerhaft konfigurieren:
+  - Ordner- und Dateifreigaben (`Freigaben.txt`) nutzen
+  - Native ChemJournal-Laborwerkzeuge erlauben (strikt nur JSON-Protokoll, kein Shell/MCP)
+  - Shell / Python für Auswertung freigegebener Dateien erlauben (Opt-in, Standard AUS, gesperrt ohne Dateifreigabe)
+  - Lokale Bilder & Plots inline im Chat anzeigen
+- **CLI-Leitplanken für alle drei Agenten:**
+  - **Claude Code:** `--tools ""` ohne Freigaben; `--tools "Read,Glob,Grep" --add-dir …` mit Ordnerfreigaben;
+    `--tools "Read,Glob,Grep,Bash"` + `--disallowedTools` (`rm`, `rmdir`, `sudo`, `chmod`, `chown`, `curl`, `wget`,
+    `ssh`, `scp`) nur bei aktivem Shell-Opt-in.
+  - **Codex:** `--sandbox read-only` + `--disable shell_tool` ohne Shell; `--sandbox workspace-write` +
+    `--add-dir …` bei Shell-Opt-in (`computer_use`, `browser_use`, `in_app_browser` und `apps` bleiben aus).
+  - **Antigravity:** unverändert `--sandbox` + `--mode plan` (AUS) bzw. `--mode auto` + `command(*)` + Deny-Liste (AN).
+
+### Seitenleiste & PDF-Export
+
+- **Mehrfachauswahl direkt in der Seitenleiste:** Über die neue Schaltfläche **Auswählen** (`checkmark.circle`) in
+  der Seitenleiste oder per Rechtsklick (*Für PDF-Export markieren*) lassen sich mehrere Ansätze in gewünschter
+  Reihenfolge markieren. Nummerierte Badges (`1`, `2`, …) zeigen die Reihenfolge im PDF; eine Aktionsleiste unten
+  bietet **Alle**, **Leeren**, **Fertig** und **Als PDF exportieren** für den direkten Sammel-Export ohne Umweg über
+  die Menüleiste.
+
+---
+
 ## 1.6.1 – 19. Dezember 2026 (macOS und Linux)
 
 > **Linux 1.6.1 Gleichstand-Release:** Die Linux-Version zieht direkt von `1.2.2` auf `1.6.1` nach und enthält

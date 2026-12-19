@@ -379,4 +379,74 @@ struct GeminiConversationTests {
         #expect(!html.contains("outside.png\""))
         #expect(html.contains("![InCode]("))
     }
+
+    @Test func perAgentCapabilitiesAndCliArgumentsMatchAcrossAllAgents() throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: "AgentCapsTest-" + UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+
+        let suiteName = "ChemJournalPerAgentCaps." + UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        // Default-Werte für alle 3 Agenten: Freigaben/Laborwerkzeuge/Bilder AN, Shell AUS
+        for agent in AIAgent.allCases {
+            let caps = agent.capabilities(in: defaults)
+            #expect(caps.sharedFiles == true)
+            #expect(caps.labTools == true)
+            #expect(caps.inlineImages == true)
+            #expect(caps.allowShell == false)
+        }
+
+        // Unabhängiges Umschalten pro Agent
+        AIAgent.claudeCode.setCapability("allowShell", true, in: defaults)
+        AIAgent.codex.setCapability("inlineImages", false, in: defaults)
+        AIAgent.codex.setCapability("labTools", false, in: defaults)
+        #expect(AIAgent.claudeCode.capabilities(in: defaults).allowShell == true)
+        #expect(AIAgent.codex.capabilities(in: defaults).allowShell == false)
+        #expect(AIAgent.antigravity.capabilities(in: defaults).allowShell == false)
+        #expect(AIAgent.codex.capabilities(in: defaults).inlineImages == false)
+        #expect(AIAgent.codex.capabilities(in: defaults).labTools == false)
+        #expect(AIAgent.claudeCode.capabilities(in: defaults).inlineImages == true)
+
+        // Legacy-Fallback für Antigravity bleibt erhalten
+        AIJournalWorkspace.setAllowShellForSharedFiles(true, in: defaults)
+        #expect(AIAgent.antigravity.capabilities(in: defaults).allowShell == true)
+
+        // Claude Code CLI-Argumente: ohne Freigaben / mit Freigaben ohne Shell / mit Shell
+        let claudeNoDir = try AIAgent.claudeCode.arguments(prompt: "Hi", session: nil, workDirectory: dir, folders: [], allowShellForSharedFiles: true).args
+        let claudeToolsNoDir = try #require(claudeNoDir.firstIndex(of: "--tools"))
+        #expect(claudeNoDir[claudeToolsNoDir + 1] == "")
+        #expect(!claudeNoDir.contains("--add-dir"))
+
+        let claudeRead = try AIAgent.claudeCode.arguments(prompt: "Hi", session: nil, workDirectory: dir, folders: [dir], allowShellForSharedFiles: false).args
+        let claudeToolsRead = try #require(claudeRead.firstIndex(of: "--tools"))
+        #expect(claudeRead[claudeToolsRead + 1] == "Read,Glob,Grep")
+        #expect(claudeRead.contains("--add-dir"))
+        #expect(claudeRead.contains(dir.path))
+        #expect(!claudeRead.contains("--disallowedTools"))
+
+        let claudeShell = try AIAgent.claudeCode.arguments(prompt: "Hi", session: nil, workDirectory: dir, folders: [dir], allowShellForSharedFiles: true).args
+        let claudeToolsShell = try #require(claudeShell.firstIndex(of: "--tools"))
+        #expect(claudeShell[claudeToolsShell + 1] == "Read,Glob,Grep,Bash")
+        let claudeDeny = try #require(claudeShell.firstIndex(of: "--disallowedTools"))
+        #expect(claudeShell[claudeDeny + 1].contains("Bash(rm:*)"))
+        #expect(claudeShell[claudeDeny + 1].contains("Bash(sudo:*)"))
+
+        // Codex CLI-Argumente: ohne Shell (read-only + shell_tool deaktiviert) vs. mit Shell (workspace-write)
+        let codexRead = try AIAgent.codex.arguments(prompt: "Hi", session: nil, workDirectory: dir, folders: [dir], allowShellForSharedFiles: false).args
+        #expect(codexRead.contains("shell_tool"))
+        let codexSandboxRead = try #require(codexRead.firstIndex(of: "--sandbox"))
+        #expect(codexRead[codexSandboxRead + 1] == "read-only")
+        #expect(codexRead.contains("--add-dir"))
+        #expect(codexRead.contains(dir.path))
+
+        let codexShell = try AIAgent.codex.arguments(prompt: "Hi", session: nil, workDirectory: dir, folders: [dir], allowShellForSharedFiles: true).args
+        #expect(!codexShell.contains("shell_tool"))
+        #expect(codexShell.contains("computer_use"))
+        #expect(codexShell.contains("browser_use"))
+        let codexSandboxShell = try #require(codexShell.firstIndex(of: "--sandbox"))
+        #expect(codexShell[codexSandboxShell + 1] == "workspace-write")
+        #expect(codexShell.contains("--add-dir"))
+    }
 }

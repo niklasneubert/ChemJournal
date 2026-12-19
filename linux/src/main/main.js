@@ -9,7 +9,7 @@ const { CASDatabase } = require('./casdb');
 const { generatePDF } = require('./pdf');
 const { InventoryLookup, readInventoryFile } = require('./inventory');
 const { LocalNMRServer } = require('./nmr');
-const { AGENTS, findAgentExecutable, AIChatManager } = require('./aichat');
+const { AGENTS, findAgentExecutable, normalizeAgentCapabilities, AIChatManager } = require('./aichat');
 const { PubChem } = require('../shared/pubchem');
 const { safeFileName } = require('../shared/smartformat');
 const { normalizeExperiment, normalizeProjects, isoNoMs } = require('./model');
@@ -34,8 +34,16 @@ if (process.platform === 'linux') app.setAppUserModelId?.('de.chemjournal.app');
 const settingsFile = () => path.join(app.getPath('userData'), 'einstellungen.json');
 let settings = {
   storageMode: 'local', syncFolder: null, theme: 'system', windowBounds: null, language: 'de', reshikiPath: null,
-  aiAssistant: 'antigravity', aiModels: {}, allowShellForSharedFiles: false,
+  aiAssistant: 'antigravity', aiModels: {}, allowShellForSharedFiles: false, aiCapabilities: {},
 };
+
+function resolvedAICapabilities() {
+  const out = {};
+  for (const id of Object.keys(AGENTS)) {
+    out[id] = normalizeAgentCapabilities(id, settings.aiCapabilities, settings.allowShellForSharedFiles);
+  }
+  return out;
+}
 
 function loadSettings() {
   try { settings = { ...settings, ...JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) }; } catch (e) { /* Standard */ }
@@ -341,20 +349,41 @@ function registerIPC() {
   ipcMain.handle('nmr:stop', () => { nmrServer.stop(); return { ok: true }; });
   // KI-Chat
   ipcMain.handle('aichat:agents', () => Object.values(AGENTS).map(a => ({ ...a, installed: !!findAgentExecutable(a.id) })));
-  ipcMain.handle('aichat:getSettings', () => ({
-    aiAssistant: settings.aiAssistant || 'antigravity',
-    aiModels: settings.aiModels || {},
-    allowShellForSharedFiles: settings.allowShellForSharedFiles === true,
-  }));
+  ipcMain.handle('aichat:getSettings', () => {
+    const caps = resolvedAICapabilities();
+    return {
+      aiAssistant: settings.aiAssistant || 'antigravity',
+      aiModels: settings.aiModels || {},
+      allowShellForSharedFiles: caps.antigravity.allowShell,
+      aiCapabilities: caps,
+    };
+  });
   ipcMain.handle('aichat:setSettings', (_e, patch = {}) => {
     if (typeof patch.aiAssistant === 'string') settings.aiAssistant = patch.aiAssistant;
     if (patch.aiModels && typeof patch.aiModels === 'object') settings.aiModels = { ...settings.aiModels, ...patch.aiModels };
-    if (typeof patch.allowShellForSharedFiles === 'boolean') settings.allowShellForSharedFiles = patch.allowShellForSharedFiles;
+    if (!settings.aiCapabilities || typeof settings.aiCapabilities !== 'object') settings.aiCapabilities = {};
+    if (patch.aiCapabilities && typeof patch.aiCapabilities === 'object') {
+      for (const [id, partial] of Object.entries(patch.aiCapabilities)) {
+        if (!AGENTS[id] || !partial || typeof partial !== 'object') continue;
+        const cur = normalizeAgentCapabilities(id, settings.aiCapabilities, settings.allowShellForSharedFiles);
+        settings.aiCapabilities[id] = { ...cur, ...partial };
+        if (id === 'antigravity' && typeof partial.allowShell === 'boolean') {
+          settings.allowShellForSharedFiles = partial.allowShell;
+        }
+      }
+    }
+    if (typeof patch.allowShellForSharedFiles === 'boolean') {
+      settings.allowShellForSharedFiles = patch.allowShellForSharedFiles;
+      const agy = normalizeAgentCapabilities('antigravity', settings.aiCapabilities, patch.allowShellForSharedFiles);
+      settings.aiCapabilities.antigravity = { ...agy, allowShell: patch.allowShellForSharedFiles };
+    }
     saveSettings();
+    const caps = resolvedAICapabilities();
     return {
       aiAssistant: settings.aiAssistant,
       aiModels: settings.aiModels,
-      allowShellForSharedFiles: settings.allowShellForSharedFiles,
+      allowShellForSharedFiles: caps.antigravity.allowShell,
+      aiCapabilities: caps,
     };
   });
   ipcMain.handle('aichat:listConversations', (_e, agentId) => aiChat.listConversations(agentId));
@@ -369,15 +398,20 @@ function registerIPC() {
     } catch (err) { return { ok: false, error: err.message }; }
   });
   ipcMain.handle('aichat:send', (_e, payload) => {
+    const caps = resolvedAICapabilities()[payload.agentId] || normalizeAgentCapabilities(payload.agentId, settings.aiCapabilities, settings.allowShellForSharedFiles);
     aiChat.sendTurn({
       ...payload,
       model: (settings.aiModels && settings.aiModels[payload.agentId]) || '',
-      allowShellForSharedFiles: settings.allowShellForSharedFiles === true,
+      allowShellForSharedFiles: caps.allowShell,
+      capabilities: caps,
     }, event => send('aichat:event', { conversationId: payload.conversationId, ...event }));
     return { ok: true };
   });
   ipcMain.handle('aichat:stop', (_e, conversationId) => { aiChat.stop(conversationId); return true; });
-  ipcMain.handle('aichat:resolveImage', (_e, agentId, target) => aiChat.resolveImageDataURI(agentId, target));
+  ipcMain.handle('aichat:resolveImage', (_e, agentId, target) => {
+    const caps = resolvedAICapabilities()[agentId] || normalizeAgentCapabilities(agentId, settings.aiCapabilities, settings.allowShellForSharedFiles);
+    return aiChat.resolveImageDataURI(agentId, target, caps.inlineImages);
+  });
   ipcMain.handle('aichat:openImage', (_e, agentId, target) => {
     const valid = aiChat.validateOpenFile(agentId, target);
     if (valid) shell.openPath(valid);

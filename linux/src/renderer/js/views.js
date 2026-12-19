@@ -10,17 +10,33 @@ import { RichText } from './latex.js';
 
 // MARK: Seitenleiste ---------------------------------------------------------------------------------------
 
-export function Sidebar({ selection, setSelection, actions }) {
+export function Sidebar({ selection, setSelection, actions, onExportSelected }) {
   const [query, setQuery] = useState('');
   const [width, setWidth] = useState(250);
   const [dropTarget, setDropTarget] = useState(null);
   // Filter: nur markierte Ansätze und/oder nur Ansätze mit diesem Tag
   const [filterMarked, setFilterMarked] = useState(false);
   const [filterTag, setFilterTag] = useState(null);
+  // Mehrfachauswahl in der Seitenleiste für gemeinsamen PDF-Export (geordnet)
+  const [isSelecting, setIsSelecting] = useState(false);
+  const [selectedOrder, setSelectedOrder] = useState([]);
   const projects = store.projects;
   const tags = CJ.Tags.all(projects);
   const isFiltering = filterMarked || filterTag !== null;
   const clearFilter = () => { setFilterMarked(false); setFilterTag(null); };
+  const toggleExportSelect = id => setSelectedOrder(prev => (prev.includes(id) ? prev.filter(x => x !== id) : prev.concat([id])));
+  // Gelöschte Ansätze aus der Auswahl entfernen
+  useEffect(() => {
+    const alive = new Set(projects.flatMap(p => p.experiments.map(e => e.id)));
+    if (selectedOrder.some(id => !alive.has(id))) setSelectedOrder(prev => prev.filter(id => alive.has(id)));
+  }, [projects]);
+  const exportSidebarSelection = () => {
+    if (!onExportSelected || !selectedOrder.length) return;
+    const byId = new Map();
+    for (const p of projects) for (const e of p.experiments) byId.set(e.id, { experiment: e, project: p.title });
+    const ordered = selectedOrder.map(id => byId.get(id)).filter(Boolean);
+    if (ordered.length) onExportSelected(ordered);
+  };
   // Tag umbenannt oder gelöscht: Filter darauf aufheben
   useEffect(() => { if (filterTag !== null && !tags.some(x => CJ.Tags.same(x, filterTag))) setFilterTag(null); });
   useEffect(() => {
@@ -88,6 +104,8 @@ export function Sidebar({ selection, setSelection, actions }) {
       ])}><${Icon} name="plus" /></button>
       <button class=${'toolbar-button' + (isFiltering ? ' active' : '')} title=${t('Ansätze nach Markierung oder Tag filtern')} onClick=${filterMenu}>
         <${Icon} name=${isFiltering ? 'line.3.horizontal.decrease.circle.fill' : 'line.3.horizontal.decrease.circle'} /></button>
+      <button class=${'toolbar-button' + (isSelecting ? ' active' : '')} title=${t('Mehrere Ansätze markieren und gemeinsam als PDF exportieren')} onClick=${() => setIsSelecting(s => !s)}>
+        <${Icon} name=${isSelecting ? 'checkmark.circle.fill' : 'checkmark.circle'} /></button>
       <${CalculatorButton} />
     </div>
     <div class="search-field">
@@ -118,13 +136,17 @@ export function Sidebar({ selection, setSelection, actions }) {
           </div>
           ${(expanded || q) && p.experiments.map(e => {
             const esel = selection && selection.kind === 'experiment' && selection.id === e.id;
+            const orderIdx = selectedOrder.indexOf(e.id);
             const h = hits[e.id] || [];
-            return html`<div key=${e.id} class=${'experiment-row' + (esel ? ' selected' : '') + (dropTarget === e.id ? ' drop-before' : '')}
-              draggable="true" onDragStart=${ev => dragStart(ev, e.id)}
+            return html`<div key=${e.id} class=${'experiment-row' + (!isSelecting && esel ? ' selected' : '') + (isSelecting && orderIdx >= 0 ? ' multi-selected' : '') + (dropTarget === e.id ? ' drop-before' : '')}
+              draggable=${!isSelecting} onDragStart=${ev => dragStart(ev, e.id)}
               onDragOver=${ev => { ev.preventDefault(); ev.stopPropagation(); setDropTarget(e.id); }} onDragLeave=${() => setDropTarget(null)}
               onDrop=${ev => dropOnExperiment(ev, p.id, e.id)}
-              onClick=${() => setSelection({ kind: 'experiment', id: e.id })}
+              onClick=${() => (isSelecting ? toggleExportSelect(e.id) : setSelection({ kind: 'experiment', id: e.id }))}
               onContextMenu=${ev => openContextMenu(ev, [
+                { label: orderIdx >= 0 ? t('Aus PDF-Auswahl entfernen') : t('Für PDF-Export markieren'), icon: orderIdx >= 0 ? 'checkmark.circle.fill' : 'checkmark.circle', action: () => toggleExportSelect(e.id) },
+                ...(selectedOrder.length ? [{ label: t('Ausgewählte als PDF exportieren ({0}) …', selectedOrder.length), icon: 'square.and.arrow.up', action: exportSidebarSelection }] : []),
+                'separator',
                 { label: e.isMarked ? t('Markierung entfernen') : t('Markieren'), icon: 'star', action: () => store.updateExperiment(e.id, x => ({ ...x, isMarked: !x.isMarked, updatedAt: nowRef() })) },
                 { header: t('Tags') },
                 ...tags.map(tag => ({ label: tag, icon: CJ.Tags.hasTag(e, tag) ? 'checkmark' : null,
@@ -136,8 +158,9 @@ export function Sidebar({ selection, setSelection, actions }) {
                 'separator',
                 { label: t('Ansatz löschen'), icon: 'trash', destructive: true, action: () => actions.deleteExperiment(e.id) },
               ])}>
+              ${isSelecting && html`<span class=${'select-check' + (orderIdx >= 0 ? ' checked' : '')}><${Icon} name=${orderIdx >= 0 ? 'checkmark.circle.fill' : 'circle'} /></span>`}
               <div class="content">
-                <span class="headline title-line"><span class="line">${e.title || t('Unbenannter Ansatz')}</span>${e.isMarked && html`<span class="star" title=${t('Markiert')}><${Icon} name="star.fill" /></span>`}</span>
+                <span class="headline title-line"><span class="line">${e.title || t('Unbenannter Ansatz')}</span>${e.isMarked && html`<span class="star" title=${t('Markiert')}><${Icon} name="star.fill" /></span>`}${orderIdx >= 0 && html`<span class="export-order-badge" title=${t('Für gemeinsamen PDF-Export markiert (Position {0})', orderIdx + 1)}>${orderIdx + 1}</span>`}</span>
                 <span class="subheadline secondary line">${e.summary || t('Keine Beschreibung')}</span>
                 <span class="caption2 secondary">${formatLong(refToDate(e.createdAt))}</span>
                 ${(e.tags || []).length > 0 && html`<span class="tag-line">${e.tags.slice(0, 3).map(tag => html`<${TagChip} key=${tag} name=${tag} compact=${true} />`)}
@@ -150,6 +173,21 @@ export function Sidebar({ selection, setSelection, actions }) {
         </div>`;
       })}
     </div>
+    ${(isSelecting || selectedOrder.length > 0) && html`<div class="sidebar-export-bar">
+      <div class="sidebar-export-row">
+        <span class="caption" style="font-weight:600">${t('{0} ausgewählt', selectedOrder.length)}</span>
+        <span style="flex:1"></span>
+        <button class="link-button caption" onClick=${() => {
+          const vis = filtered.flatMap(p => p.experiments.map(e => e.id));
+          setSelectedOrder(prev => prev.concat(vis.filter(id => !prev.includes(id))));
+        }}>${t('Alle')}</button>
+        <button class="link-button caption" disabled=${!selectedOrder.length} onClick=${() => setSelectedOrder([])}>${t('Leeren')}</button>
+        <button class="link-button caption" onClick=${() => { setIsSelecting(false); setSelectedOrder([]); }}>${t('Fertig')}</button>
+      </div>
+      <button class="btn primary" style="width:100%;justify-content:center" disabled=${!selectedOrder.length} onClick=${exportSidebarSelection}>
+        <${Icon} name="square.and.arrow.up" /> ${t('Als PDF exportieren')}
+      </button>
+    </div>`}
     <div class="sidebar-resize" onMouseDown=${onResize}></div>
   </div>`;
 }
@@ -538,13 +576,24 @@ function GeneralSettings() {
     </div>
     <div class="headline">${t('KI-Assistent & Werkzeuge')}</div>
     <div class="form-section">
-      <div class="form-row"><span class="label">${t('KI-Assistent')}</span>
+      <div class="form-row"><span class="label">${t('Standard-Assistent')}</span>
         <select class="field" style="width:200px" value=${aiSettings.aiAssistant} onChange=${e => updateAI({ aiAssistant: e.target.value })}>
           <option value="antigravity">Antigravity</option>
           <option value="claudeCode">Claude Code</option>
           <option value="codex">Codex</option>
         </select></div>
       <div class="caption secondary">${t('NMR-Simulation (offline), SciFinder und der KI-Chat haben eigene Schaltflächen in der oberen Leiste.')}</div>
+      ${[['claudeCode', 'Claude Code'], ['codex', 'Codex'], ['antigravity', 'Antigravity']].map(([id, title]) => {
+        const caps = (aiSettings.aiCapabilities && aiSettings.aiCapabilities[id]) || { sharedFiles: true, labTools: true, allowShell: id === 'antigravity' ? aiSettings.allowShellForSharedFiles === true : false, inlineImages: true };
+        const toggle = (key, val) => updateAI({ aiCapabilities: { [id]: { [key]: val } } });
+        return html`<div key=${id} class="ai-cap-card">
+          <div class="ai-cap-title">${title}</div>
+          <label class="ai-cap-row"><input type="checkbox" checked=${caps.sharedFiles} onChange=${e => toggle('sharedFiles', e.target.checked)} /> ${t('Ordner- und Dateifreigaben (Freigaben.txt) nutzen')}</label>
+          <label class="ai-cap-row"><input type="checkbox" checked=${caps.labTools} onChange=${e => toggle('labTools', e.target.checked)} /> ${t('Native ChemJournal-Laborwerkzeuge erlauben')}</label>
+          <label class="ai-cap-row"><input type="checkbox" disabled=${!caps.sharedFiles} checked=${caps.allowShell} onChange=${e => toggle('allowShell', e.target.checked)} /> ${t('Shell / Python für Auswertung freigegebener Dateien erlauben')}</label>
+          <label class="ai-cap-row"><input type="checkbox" checked=${caps.inlineImages} onChange=${e => toggle('inlineImages', e.target.checked)} /> ${t('Lokale Bilder & Plots inline im Chat anzeigen')}</label>
+        </div>`;
+      })}
     </div>
     <div class="headline">${t('Ansatz duplizieren')}</div>
     <div class="form-section">

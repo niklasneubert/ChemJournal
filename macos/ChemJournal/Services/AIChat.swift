@@ -161,35 +161,84 @@ enum AIAgent: String, CaseIterable, Identifiable {
     chemische Formeln und Reaktionsgleichungen mit \\ce{…} (mhchem), z. B. $\\ce{2 H2 + O2 -> 2 H2O}$.
     """
 
+    // MARK: Individuelle Rechte & Funktionen pro Agent
+
+    struct Capabilities: Equatable {
+        var sharedFiles: Bool
+        var labTools: Bool
+        var allowShell: Bool
+        var inlineImages: Bool
+    }
+
+    func capKey(_ name: String) -> String { "aiChat.cap.\(rawValue).\(name)" }
+
+    func capabilities(in defaults: UserDefaults = .standard) -> Capabilities {
+        let sharedFiles = defaults.object(forKey: capKey("sharedFiles")) as? Bool ?? true
+        let labTools = defaults.object(forKey: capKey("labTools")) as? Bool ?? true
+        let inlineImages = defaults.object(forKey: capKey("inlineImages")) as? Bool ?? true
+        let allowShell: Bool
+        if let stored = defaults.object(forKey: capKey("allowShell")) as? Bool {
+            allowShell = stored
+        } else if self == .antigravity {
+            allowShell = AIJournalWorkspace.allowShellForSharedFiles(in: defaults)
+        } else {
+            allowShell = false
+        }
+        return Capabilities(sharedFiles: sharedFiles, labTools: labTools, allowShell: allowShell, inlineImages: inlineImages)
+    }
+
+    func setCapability(_ name: String, _ value: Bool, in defaults: UserDefaults = .standard) {
+        defaults.set(value, forKey: capKey(name))
+        if self == .antigravity && name == "allowShell" {
+            AIJournalWorkspace.setAllowShellForSharedFiles(value, in: defaults)
+        }
+    }
+
     /// Argumente für eine Frage. Die Frage selbst geht bei Claude Code und Codex über die Standardeingabe (sonst
     /// würde eine Frage, die mit „-“ beginnt, als Option gelesen).
     func arguments(prompt: String, session: String?, workDirectory: URL, folders: [URL] = [], allowShellForSharedFiles: Bool = false) throws -> (args: [String], stdin: String?) {
         let model = model
+        let hasFolders = !folders.isEmpty
+        let enableShell = allowShellForSharedFiles && hasFolders
         switch self {
         case .claudeCode:
             var a = ["-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
-                     "--tools", "", "--strict-mcp-config", "--disable-slash-commands",
+                     "--strict-mcp-config", "--disable-slash-commands",
                      "--append-system-prompt", Self.instructions]
+            if enableShell {
+                a += ["--tools", "Read,Glob,Grep,Bash",
+                      "--allowedTools", "Read,Glob,Grep,Bash",
+                      "--disallowedTools", "Bash(rm:*),Bash(rmdir:*),Bash(sudo:*),Bash(chmod:*),Bash(chown:*),Bash(curl:*),Bash(wget:*),Bash(ssh:*),Bash(scp:*)"]
+            } else if hasFolders {
+                a += ["--tools", "Read,Glob,Grep",
+                      "--allowedTools", "Read,Glob,Grep"]
+            } else {
+                a += ["--tools", ""]
+            }
+            for folder in folders { a += ["--add-dir", folder.path] }
             if let session { a += ["--resume", session] }
             if !model.isEmpty { a += ["--model", model] }
             return (a, prompt)
         case .codex:
             var a = ["exec"]
-            for feature in ["shell_tool", "computer_use", "browser_use", "in_app_browser", "apps"] { a += ["--disable", feature] }
-            a += ["--sandbox", "read-only", "--skip-git-repo-check", "-C", workDirectory.path, "--color", "never"]
+            var disabled = ["computer_use", "browser_use", "in_app_browser", "apps"]
+            if !enableShell { disabled.insert("shell_tool", at: 0) }
+            for feature in disabled { a += ["--disable", feature] }
+            a += ["--sandbox", enableShell ? "workspace-write" : "read-only",
+                  "--skip-git-repo-check", "-C", workDirectory.path, "--color", "never"]
+            for folder in folders { a += ["--add-dir", folder.path] }
             if !model.isEmpty { a += ["-m", model] }
             if let session { a += ["resume", "--json", session, "-"] } else { a += ["--json", "-"] }
             return (a, prompt)
         case .antigravity:
             let event: [String: Any] = ["event": "user", "message": ["content": prompt]]
             let input = try JSONSerialization.data(withJSONObject: event)
-            let enableShell = allowShellForSharedFiles && !folders.isEmpty
             var a = ["--input-format", "stream-json", "--output-format", "stream-json", "--sandbox",
                      "--disable-slash-commands", "--project", AIJournalWorkspace.projectID]
             // Im Opt-in-Modus für freigegebene Dateien erlaubt `--mode auto` sandbox-geschützte Befehle;
             // ohne Opt-in bleibt der Modus strikt `plan`.
             a += ["--mode", enableShell ? "auto" : "plan"]
-            if !folders.isEmpty {
+            if hasFolders {
                 // In headless mode the agent cannot ask the user to confirm individual reads.
                 var allowRules = folders.map { "read_file(" + $0.path + ")" }
                 var permissions: [String: Any] = [:]
@@ -452,10 +501,13 @@ final class AIChatModel: ObservableObject {
     /// Verzeichnisse, aus denen lokale Chat-Bilder (z. B. matplotlib-NMR-Plots) sicher
     /// inline als Data-URI dargestellt und per Klick in Vorschau geöffnet werden dürfen.
     var allowedImageRoots: [URL] {
+        guard agent.capabilities(in: defaults).inlineImages else { return [] }
         var roots: [URL] = []
         let home = AIAgentPaths.realHome
         roots.append(home.appendingPathComponent(".gemini/antigravity-cli/brain", isDirectory: true))
         roots.append(home.appendingPathComponent(".gemini/antigravity/brain", isDirectory: true))
+        roots.append(home.appendingPathComponent(".claude", isDirectory: true))
+        roots.append(home.appendingPathComponent(".codex", isDirectory: true))
         roots.append(AIAgentPaths.workDirectory)
         roots.append(FileManager.default.temporaryDirectory)
         roots.append(URL(fileURLWithPath: "/tmp", isDirectory: true))
@@ -492,21 +544,24 @@ final class AIChatModel: ObservableObject {
         toolCount = 0
         retryToolPermission = true
         lastToolResult = ""
-        let literature = agent == .antigravity && question.localizedCaseInsensitiveContains("literatur")
+        let caps = agent.capabilities(in: defaults)
+        let literature = caps.labTools && caps.sharedFiles && question.localizedCaseInsensitiveContains("literatur")
         var referencePrompt = ""
         var nmrReport: String?
         do {
             let data = try workspace.refresh(journal())
             pendingDigest = AIJournalWorkspace.fingerprint(data)
             var parts: [String] = []
-            if session == nil && agent != .claudeCode { parts.append(agent == .antigravity ? AIAgent.instructions.replacingOccurrences(of: "Verwende keine Werkzeuge.", with: "Lies bei Bedarf die für diese Frage angegebenen Freigaben.") : AIAgent.instructions) }
+            if session == nil && agent != .claudeCode {
+                parts.append(caps.sharedFiles ? AIAgent.instructions.replacingOccurrences(of: "Verwende keine Werkzeuge.", with: "Lies bei Bedarf die für diese Frage angegebenen Freigaben.") : AIAgent.instructions)
+            }
             if session == nil || sentDigest != pendingDigest {
                 parts.append("Aktueller Stand von Laborjournal.json (ersetzt frühere Stände):\n" + String(decoding: data, as: UTF8.self))
             }
             var allowShell = false
-            if agent == .antigravity {
+            if caps.sharedFiles {
                 sources = try workspace.sourcesForTurn()
-                allowShell = !sources.folders.isEmpty && AIJournalWorkspace.allowShellForSharedFiles(in: defaults)
+                allowShell = !sources.folders.isEmpty && caps.allowShell
                 nmrReport = ChatNMRMetadata.report(question: question, directories: sources.folders.filter { $0 != sources.copies }, files: sources.originalFiles)
                 if let nmrReport {
                     if allowShell {
@@ -521,10 +576,10 @@ final class AIChatModel: ObservableObject {
                     parts.append(sources.readInstructions(for: question, allowShellForSharedFiles: allowShell))
                 }
             }
-            if agent == .antigravity { parts.append(GeminiLabTools.instructions(toolToken)) }
+            if caps.labTools { parts.append(GeminiLabTools.instructions(toolToken)) }
             parts.append("Frage:\n" + question)
             referencePrompt = parts.joined(separator: "\n\n")
-            requestContext = agent == .antigravity ? referencePrompt : ""
+            requestContext = (caps.labTools || caps.sharedFiles) ? referencePrompt : ""
             (args, stdin) = try agent.arguments(prompt: referencePrompt, session: session, workDirectory: workspace.directory, folders: sources.folders, allowShellForSharedFiles: allowShell)
         } catch {
             sources.cleanUp()
@@ -669,7 +724,8 @@ final class AIChatModel: ObservableObject {
 
     private func finish(replyID: UUID, status: Int32, stderr: String, sources: AIJournalWorkspace.Sources) {
         guard activeReply == replyID else { sources.cleanUp(); return }
-        if agent == .antigravity, !wasStopped, turnError == nil, status == 0,
+        let caps = agent.capabilities(in: defaults)
+        if caps.labTools, !wasStopped, turnError == nil, status == 0,
            let call = LabToolCall.parse(text(of: replyID), token: toolToken) {
             running = nil
             if let turnSession { session = turnSession }
@@ -677,7 +733,7 @@ final class AIChatModel: ObservableObject {
             return
         }
         let diagnostic = [turnError ?? "", stderr, text(of: replyID)].joined(separator: "\n")
-        if agent == .antigravity, !wasStopped, retryToolPermission, diagnostic.contains("auto-denied"),
+        if caps.labTools, !wasStopped, retryToolPermission, diagnostic.contains("auto-denied"),
            let exe = executable {
             retryToolPermission = false
             let prompt = requestContext + "\n" + lastToolResult +
@@ -749,7 +805,8 @@ final class AIChatModel: ObservableObject {
             update(replyID) { $0.text = "" }
             save()
             do {
-                let allowShell = agent == .antigravity && !sources.folders.isEmpty && AIJournalWorkspace.allowShellForSharedFiles(in: defaults)
+                let caps = agent.capabilities(in: defaults)
+                let allowShell = !sources.folders.isEmpty && caps.allowShell
                 let shellHint = allowShell
                     ? "Für native ChemJournal-Werkzeuge keine Shell verwenden; für die Auswertung der freigegebenen Dateien gilt weiterhin die aktive Shell-/Python-Freigabe."
                     : "Keine Shell verwenden."

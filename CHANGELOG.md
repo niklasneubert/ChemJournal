@@ -2,6 +2,38 @@
 
 🇩🇪 [Deutsche Version](CHANGELOG.de.md)
 
+## 1.6.2 – 19 December 2026 (macOS and Linux)
+
+### AI chat
+
+- **Full feature and permission parity for Claude Code, Codex and Antigravity:** all three agents now support
+  multiple named conversations, shared folders/files (`Freigaben.txt`), local Bruker `acqus` metadata extraction,
+  the shared file index, local literature search, all 20 native ChemJournal JSON lab tools, opt-in Shell / Python
+  access (default **off**), active amber warning pill, and safe inline local images/plots (including `~/.claude`
+  and `~/.codex` roots).
+- **Per-agent permission toggles in Settings:** each agent (`Claude Code`, `Codex`, `Antigravity`) now has its own
+  independent persistent settings for:
+  - Shared folders and files (`Freigaben.txt`)
+  - Native ChemJournal lab tools (JSON protocol only, no Shell/MCP)
+  - Shell / Python for analyzing shared files (opt-in, default off, disabled when shared files are off)
+  - Inline local images & plots in chat
+- **Enforced CLI guardrails across all agents:**
+  - **Claude Code:** `--tools ""` without folders; `--tools "Read,Glob,Grep" --add-dir …` with shared folders;
+    `--tools "Read,Glob,Grep,Bash"` + `--disallowedTools` (`rm`, `rmdir`, `sudo`, `chmod`, `chown`, `curl`, `wget`,
+    `ssh`, `scp`) only when Shell opt-in is enabled.
+  - **Codex:** `--sandbox read-only` + `--disable shell_tool` without Shell; `--sandbox workspace-write` +
+    `--add-dir …` with Shell opt-in (`computer_use`, `browser_use`, `in_app_browser` and `apps` stay disabled).
+  - **Antigravity:** unchanged `--sandbox` + `--mode plan` (off) / `--mode auto` + `command(*)` + deny list (on).
+
+### Sidebar & PDF export
+
+- **Multi-select directly in the sidebar:** click the new **Select** button (`checkmark.circle`) in the sidebar
+  toolbar (or right-click an experiment → *Mark for PDF export*) to pick multiple experiments in exact order.
+  Selected experiments show numbered order badges (`1`, `2`, …); a bottom action bar provides **All**, **Clear**,
+  **Done**, and **Export as PDF** to generate a single combined PDF without going through the menu bar.
+
+---
+
 ## 1.6.1 – 19 December 2026 (macOS and Linux)
 
 > **Linux 1.6.1 parity release:** Linux now catches up from `1.2.2` to `1.6.1`, bringing **all** features added

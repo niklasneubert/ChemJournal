@@ -1,6 +1,6 @@
-// KI-Chat-Oberfläche für Linux (1:1-Parität zu macOS 1.6.1):
-// - Mehrere benannte Gespräche (Antigravity)
-// - Ordner-Freigaben + persistenter Opt-in-Schalter für Shell/Python + aktive Warn-Pill
+// KI-Chat-Oberfläche für Linux (1:1-Parität zu macOS 1.6.2):
+// - Mehrere benannte Gespräche für alle Agenten (Antigravity, Claude Code, Codex)
+// - Ordner-Freigaben + individueller Opt-in-Schalter für Shell/Python pro Agent + aktive Warn-Pill
 // - Shift+Enter Zeilenumbruch (auto-growing ohne Springen/Scroll-Jump)
 // - Sichere Inline-Darstellung lokaler Bilder/Plots + Klick zum Öffnen
 // - Überlaufsichere Blasen & MathJax-Formeln
@@ -35,7 +35,14 @@ export function AIChatTab({ agentId = 'antigravity', aiSettings, onUpdateAISetti
   chatRef.current = chat;
   const indexRef = useRef(index);
   indexRef.current = index;
-  const allowShell = aiSettings.allowShellForSharedFiles === true;
+  const caps = (aiSettings.aiCapabilities && aiSettings.aiCapabilities[agentId]) || {
+    sharedFiles: true,
+    labTools: true,
+    allowShell: agentId === 'antigravity' ? aiSettings.allowShellForSharedFiles === true : false,
+    inlineImages: true,
+  };
+  const allowShell = caps.sharedFiles && caps.allowShell === true;
+  const setCap = (name, val) => onUpdateAISettings({ aiCapabilities: { [agentId]: { [name]: val } } });
   const agentInfo = agents.find(a => a.id === agentId) || { id: agentId, title: agentId === 'claudeCode' ? 'Claude Code' : agentId === 'codex' ? 'Codex' : 'Antigravity', installed: false };
 
   useEffect(() => {
@@ -48,6 +55,7 @@ export function AIChatTab({ agentId = 'antigravity', aiSettings, onUpdateAISetti
 
   // Lokale Bilder asynchron über sicheren Main-Process auflösen
   useEffect(() => {
+    if (!caps.inlineImages) return;
     const targets = new Set();
     for (const m of chat.messages) {
       if (m.role !== 'user') extractMediaTargets(m.text).forEach(x => targets.add(x));
@@ -64,7 +72,7 @@ export function AIChatTab({ agentId = 'antigravity', aiSettings, onUpdateAISetti
       });
     });
     return () => { alive = false; };
-  }, [chat.messages, agentId]);
+  }, [chat.messages, agentId, caps.inlineImages]);
 
   // Streaming-Events
   useEffect(() => {
@@ -215,7 +223,7 @@ export function AIChatTab({ agentId = 'antigravity', aiSettings, onUpdateAISetti
   };
 
   return html`<div class="ai-chat-shell">
-    ${agentId === 'antigravity' && html`<aside class="ai-sidebar">
+    <aside class="ai-sidebar">
       <div class="ai-sidebar-title"><${Icon} name="folder" /> ChemJournal-Laborjournal</div>
       <button class="btn ai-new-btn" onClick=${addConversation}><${Icon} name="square.and.pencil" /> ${t('Neues Gespräch')}</button>
       <div class="ai-conv-list">
@@ -228,16 +236,16 @@ export function AIChatTab({ agentId = 'antigravity', aiSettings, onUpdateAISetti
         })}
       </div>
       <div class="ai-sidebar-footer">
-        <button class="link-button" onClick=${() => api.aiEditSources(agentId)}>
+        <button class="link-button" disabled=${!caps.sharedFiles} onClick=${() => api.aiEditSources(agentId)}>
           <${Icon} name="folder.badge.gearshape" /> ${t('Freigaben bearbeiten …')}
         </button>
         <label class="ai-shell-toggle" title=${t('Erlaubt run_command, Shell und Python nur zum Auflisten freigegebener Ordner, Entpacken in Temp/Scratch und Auslesen/Plotten (inkl. Bruker fid/1r). Originaldateien bleiben unverändert.')}>
-          <input type="checkbox" checked=${allowShell}
-            onChange=${e => onUpdateAISettings({ allowShellForSharedFiles: e.target.checked })} />
+          <input type="checkbox" disabled=${!caps.sharedFiles} checked=${caps.allowShell === true}
+            onChange=${e => setCap('allowShell', e.target.checked)} />
           <span>${t('Shell / Python für Auswertung freigegebener Dateien erlauben')}</span>
         </label>
       </div>
-    </aside>`}
+    </aside>
     <div class="ai-main">
       <div class="ai-transcript" ref=${scrollRef} onClick=${onBubbleClick}>
         <div class="ai-chat-inner">
@@ -252,7 +260,7 @@ export function AIChatTab({ agentId = 'antigravity', aiSettings, onUpdateAISetti
             if (m.role === 'user') {
               return html`<div key=${m.id} class="ai-msg user"><div class="ai-bubble">${m.text}</div></div>`;
             }
-            const rendered = CJ.ChatMarkdown.render(m.text, tgt => mediaMap[tgt] || null);
+            const rendered = CJ.ChatMarkdown.render(m.text, tgt => (caps.inlineImages ? (mediaMap[tgt] || null) : null));
             return html`<div key=${m.id} class=${'ai-msg ' + m.role}>
               <div class="ai-bubble" dangerouslySetInnerHTML=${{ __html: rendered || (m.isStreaming ? '<span class="ai-dots"><i></i><i></i><i></i></span>' : '') }}></div>
             </div>`;
@@ -262,10 +270,10 @@ export function AIChatTab({ agentId = 'antigravity', aiSettings, onUpdateAISetti
       <div class="ai-footer">
         <div class="ai-context-row">
           <span class="caption secondary">${t('Journaltexte werden für diesen Chat mit {0} geteilt.', agentInfo.title)}</span>
-          ${agentId === 'antigravity' && allowShell && html`<span class="ai-shell-pill">
+          ${allowShell && html`<span class="ai-shell-pill">
             <${Icon} name="terminal" /> ${t('Shell / Python aktiv')}
             <button type="button" title=${t('Shell-/Python-Freigabe deaktivieren')}
-              onClick=${() => onUpdateAISettings({ allowShellForSharedFiles: false })}><${Icon} name="xmark.circle.fill" /></button>
+              onClick=${() => setCap('allowShell', false)}><${Icon} name="xmark.circle.fill" /></button>
           </span>`}
         </div>
         <div class="ai-composer">

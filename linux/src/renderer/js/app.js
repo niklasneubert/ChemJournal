@@ -237,7 +237,7 @@ function App() {
     </header>
     <div class="app-body">
       ${activeTab === 'journal' && html`<div class="split">
-        <${Sidebar} selection=${selection} setSelection=${setSelection} actions=${actions} />
+        <${Sidebar} selection=${selection} setSelection=${setSelection} actions=${actions} onExportSelected=${items => runExport(items, '', true)} />
         <div class="detail">
           ${detail}
           ${exporting && html`<div class="overlay"><div class="box"><span class="spinner"></span>${t('PDF wird generiert...')}</div></div>`}

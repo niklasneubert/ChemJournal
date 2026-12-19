@@ -521,3 +521,18 @@ select.field { padding: 0 4px; }
 .ai-shell-pill button { border: 0; background: transparent; color: inherit; cursor: pointer; display: inline-flex; padding: 0; }
 .ai-composer { display: flex; align-items: flex-end; gap: 8px; padding: 8px 12px; border: 1px solid var(--sep, rgba(128,128,128,.35)); border-radius: 12px; background: var(--field-bg, var(--panel-bg)); }
 .ai-input { flex: 1; border: 0; outline: none; resize: none; background: transparent; color: var(--text); font: inherit; font-size: 13.5px; line-height: 1.45; min-height: 30px; max-height: 200px; }
+
+/* Mehrfachauswahl in der Seitenleiste (1.6.2) */
+.experiment-row { display: flex; align-items: flex-start; gap: 8px; }
+.experiment-row.multi-selected { background: rgba(10,132,255,.12); }
+.select-check { flex-shrink: 0; padding-top: 2px; font-size: 16px; color: var(--secondary, #888); }
+.select-check.checked { color: var(--accent, #0a84ff); }
+.export-order-badge { margin-left: auto; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--accent, #0a84ff); color: #fff; font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; flex-shrink: 0; }
+.sidebar-export-bar { padding: 8px 10px; border-top: 1px solid var(--sep, rgba(128,128,128,.25)); background: var(--sidebar-bg, var(--panel-bg)); display: flex; flex-direction: column; gap: 6px; }
+.sidebar-export-row { display: flex; align-items: center; gap: 8px; }
+
+/* Pro-Agent-Rechte in Einstellungen (1.6.2) */
+.ai-cap-card { margin-top: 6px; padding: 8px 10px; border: 1px solid var(--sep, rgba(128,128,128,.22)); border-radius: 8px; display: flex; flex-direction: column; gap: 5px; }
+.ai-cap-title { font-weight: 600; font-size: 12.5px; margin-bottom: 2px; }
+.ai-cap-row { display: flex; align-items: center; gap: 7px; font-size: 12px; cursor: pointer; }
+.ai-cap-row input:disabled + span, .ai-cap-row:has(input:disabled) { opacity: .55; cursor: default; }
