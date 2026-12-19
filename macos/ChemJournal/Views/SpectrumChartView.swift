@@ -30,7 +30,7 @@ struct SpectrumChartView: View {
         activeSeries.first ?? series.first
     }
 
-    private let plotInsetLeft: CGFloat = 52
+    private let plotInsetLeft: CGFloat = 58
     private let plotInsetRight: CGFloat = 14
     private let plotInsetTop: CGFloat = 10
     private let plotInsetBottom: CGFloat = 34
@@ -42,10 +42,12 @@ struct SpectrumChartView: View {
                     Label(primary.kind.displayLabel, systemImage: "waveform.path.ecg")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(tint)
+                        .lineLimit(1)
                     if let hover = hoverPoint {
                         Text(verbatim: "\(hover.xLabel) = \(SpectrumSeries.formatCompact(hover.point.x))\(hover.xUnit.isEmpty ? "" : " \(hover.xUnit)") · \(hover.yLabel) = \(SpectrumSeries.formatCompact(hover.point.y))\(hover.yUnit.isEmpty ? "" : " \(hover.yUnit)")")
                             .font(.caption.monospacedDigit())
                             .foregroundStyle(.primary)
+                            .lineLimit(1)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
                             .background(hover.color.opacity(0.14), in: Capsule())
@@ -53,9 +55,11 @@ struct SpectrumChartView: View {
                         Text(verbatim: primary.summaryLine)
                             .font(.caption.monospacedDigit())
                             .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .padding(.vertical, 2)
                     }
-                    Spacer()
-                    if let meta = primary.metadata.first, visibleSeries.count == 1 {
+                    Spacer(minLength: 0)
+                    if visibleSeries.count == 1, !primary.metadata.isEmpty {
                         Text(verbatim: primary.metadata.joined(separator: " · "))
                             .font(.caption2)
                             .foregroundStyle(.tertiary)
@@ -63,6 +67,8 @@ struct SpectrumChartView: View {
                             .truncationMode(.tail)
                     }
                 }
+                .frame(height: 22, alignment: .leading)
+                .frame(maxWidth: 680)
 
                 GeometryReader { geo in
                     let plotRect = CGRect(
@@ -210,7 +216,7 @@ struct SpectrumChartView: View {
             anchor: .center
         )
         var rotated = context
-        rotated.translateBy(x: 13, y: plotRect.midY)
+        rotated.translateBy(x: 11, y: plotRect.midY)
         rotated.rotate(by: .degrees(-90))
         rotated.draw(
             Text(yTitle).font(.system(size: 10, weight: .medium)).foregroundStyle(.secondary),
