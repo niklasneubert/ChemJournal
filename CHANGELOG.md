@@ -2,7 +2,19 @@
 
 🇩🇪 [Deutsche Version](CHANGELOG.de.md)
 
-## 1.6.1 – 19 December 2026 (macOS)
+## 1.6.1 – 19 December 2026 (macOS and Linux)
+
+> **Linux 1.6.1 parity release:** Linux now catches up from `1.2.2` to `1.6.1`, bringing **all** features added
+> across `1.2.3`, `1.3.0`, `1.4.0`, `1.5.0`, `1.5.1`, `1.6.0` and `1.6.1` (optional storage column, added
+> checkboxes, drag-to-reorder reagent rows, Stern–Volmer analysis with SVG plot, reworked analysis forms with
+> collapsible additional details, liquid–liquid extraction, HPLC/UHPLC, cyclic voltammetry with SVG plot,
+> custom method icons, project XLSX/CSV/TSV chemical inventory lookup, selective duplication, tag recoloring,
+> multi-level analysis nesting, batch PDF export, rolling monthly backups, UV/Vis `mol/L`/`mM`/`µM` units,
+> bundled offline QM-NMR simulator with 2D NMR / 3D-GNN / 8×–45× speedup, multi-conversation AI chat with
+> 20 native JSON lab tools, opt-in Shell/Python toggle with sandbox + deny list, `Shift + Enter` composer,
+> inline local images/plots, and overflow fixes). Note: to run the offline NMR simulator on Linux, provide a
+> Python 3 environment with RDKit, NumPy and FastAPI (e.g. `~/.local/share/ChemJournal/nmr_venv/bin/python3`
+> or `NMR_PYTHON`).
 
 ### AI chat
 

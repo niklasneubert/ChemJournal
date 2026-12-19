@@ -56,13 +56,27 @@
   /** Feste Farbe pro Tag-Name – gleiche Reihenfolge und gleicher Hash wie auf dem Mac. */
   const PALETTE = ['blue', 'green', 'orange', 'purple', 'pink', 'teal', 'indigo', 'brown', 'mint', 'red', 'cyan',
     'gold', 'lime', 'fuchsia', 'olive', 'coral', 'navy', 'slate', 'forest', 'wine', 'lavender'];
+  const COLOR_MAP_KEY = 'tagColors.custom';
+  function customColors() {
+    try { return typeof localStorage !== 'undefined' ? JSON.parse(localStorage.getItem(COLOR_MAP_KEY) || '{}') : {}; } catch (_) { return {}; }
+  }
+  function setColor(tag, colorName) {
+    if (typeof localStorage === 'undefined') return;
+    const map = customColors();
+    const key = fold(tag);
+    if (colorName && PALETTE.includes(colorName)) map[key] = colorName;
+    else delete map[key];
+    try { localStorage.setItem(COLOR_MAP_KEY, JSON.stringify(map)); } catch (_) { /* skip */ }
+  }
   function color(tag) {
+    const custom = customColors()[fold(tag)];
+    if (custom && PALETTE.includes(custom)) return custom;
     let sum = 5381;
     for (const ch of fold(tag)) sum = (Math.imul(sum, 33) + ch.codePointAt(0)) >>> 0;
     return PALETTE[sum % PALETTE.length];
   }
 
-  const api = { Tags: { clean, same, hasTag, addTag, removeTag, all, rename, remove, color, MAX_LENGTH } };
+  const api = { Tags: { clean, same, hasTag, addTag, removeTag, all, rename, remove, color, setColor, PALETTE, MAX_LENGTH } };
   if (node) module.exports = api;
   else Object.assign((g.CJ = g.CJ || {}), api);
 })(typeof globalThis !== 'undefined' ? globalThis : this);

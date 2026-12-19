@@ -142,11 +142,46 @@ class JournalHistory {
 
   // Backups -----------------------------------------------------------------
 
-  /** Kopiert die Journal-Datei einmal pro Tag nach Backups/. */
+  /** Kopiert die Journal-Datei einmal pro Tag nach Backups/ (plus eine rollierende Monatssicherung). */
   dailyBackup(journalFile, now = new Date()) {
     const target = path.join(this.backupsDirectory, `ChemJournal-${dayString(now)}.json`);
-    if (fs.existsSync(target)) return null;
-    return this.backup(journalFile, target, now);
+    let created = null;
+    if (!fs.existsSync(target)) created = this.backup(journalFile, target, now);
+    this.monthlyBackup(journalFile, now);
+    return created;
+  }
+
+  /** Rollierende Monatssicherung: ältere Monatssicherung wird erst gelöscht, wenn der Nachfolger lesbares JSON ist. */
+  monthlyBackup(journalFile, now = new Date()) {
+    if (!fs.existsSync(journalFile)) return null;
+    const month = dayString(now).slice(0, 7);
+    const target = path.join(this.backupsDirectory, `ChemJournal-Monat-${month}.json`);
+    if (fs.existsSync(target) && isValidJournalJSON(target)) {
+      this.pruneMonthlyBackups(month);
+      return null;
+    }
+    fs.mkdirSync(this.backupsDirectory, { recursive: true });
+    const tmp = `${target}.tmp-${process.pid}-${Date.now()}`;
+    try {
+      fs.copyFileSync(journalFile, tmp);
+      if (!isValidJournalJSON(tmp)) { fs.unlinkSync(tmp); return null; }
+      fs.renameSync(tmp, target);
+      if (isValidJournalJSON(target)) this.pruneMonthlyBackups(month);
+      return target;
+    } catch (e) {
+      try { fs.unlinkSync(tmp); } catch (_) { /* egal */ }
+      return null;
+    }
+  }
+
+  pruneMonthlyBackups(keepMonth) {
+    const keepName = `ChemJournal-Monat-${keepMonth}.json`;
+    for (const b of this.backups()) {
+      const name = path.basename(b.url);
+      if (/^ChemJournal-Monat-\d{4}-\d{2}\.json$/.test(name) && name !== keepName) {
+        try { fs.unlinkSync(b.url); } catch (_) { /* egal */ }
+      }
+    }
   }
 
   manualBackup(journalFile, now = new Date()) {
@@ -238,4 +273,13 @@ function writeAtomic(file, data) {
   fs.renameSync(tmp, file);
 }
 
-module.exports = { JournalHistory, writeAtomic, dayString };
+function isValidJournalJSON(file) {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return Array.isArray(parsed);
+  } catch (e) {
+    return false;
+  }
+}
+
+module.exports = { JournalHistory, writeAtomic, dayString, isValidJournalJSON };

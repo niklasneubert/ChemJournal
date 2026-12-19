@@ -6,8 +6,10 @@
   const { htmlEscaped } = node ? require('./smartformat.js') : g.CJ;
   const { parseDecimal, format3 } = node ? require('./numberformat.js') : g.CJ;
   const { t, locale, getLanguage } = node ? require('./i18n.js') : g.CJ;
-  const { purityFraction } = node ? require('./units.js') : g.CJ;
+  const { purityFraction, Units } = node ? require('./units.js') : g.CJ;
   const { Analysis } = node ? require('./analysis.js') : g.CJ;
+  const { CVTrace } = node ? require('./cv.js') : g.CJ;
+  const { SternVolmer } = node ? require('./sternvolmer.js') : g.CJ;
 
   /** Nur Text mit $…$ oder \ce{…} braucht MathJax. */
   function containsFormulas(text) {
@@ -74,7 +76,7 @@
   const th = (title, unit, left) => `<th${left ? " class='left'" : ''}>${title}${unit ? `<span class='unit'>${unit}</span>` : ''}</th>`;
   const num = s => `<td class='num'>${htmlEscaped(s)}</td>`;
 
-  function stageHTML(stage) {
+  function stageHTML(stage, opts = {}) {
     const e = htmlEscaped;
     let h = "<section class='stage'>";
     h += `<h2>${rich(stage.title)}</h2>`;
@@ -112,24 +114,27 @@
       }
       h += '</tbody></table></div>';
     }
-    if (stage.analyses && stage.analyses.length) h += analysesHTML(stage.analyses);
+    if (stage.analyses && stage.analyses.length) h += analysesHTML(stage.analyses, opts);
     return h + '</section>';
   }
 
   /** Aufreinigung & Analytik wie in einer Experimentalbeschreibung: Methode fett, dann Bedingungen und Daten. */
-  function analysesHTML(entries) {
+  function analysesHTML(entries, opts = {}) {
     const e = htmlEscaped;
+    const uvVisUnit = opts.uvVisConcentrationUnit || Units.baseUnit('concentration');
     let h = `<div class='block'><div class='label'>${t('Aufreinigung & Analytik')}</div><div class='text'>`;
     for (const entry of entries) {
-      const head = Analysis.heading(entry), summary = Analysis.summary(entry);
+      const head = Analysis.heading(entry), summary = Analysis.summary(entry, { uvVisConcentrationUnit: uvVisUnit });
       const rest = summary.startsWith(head) ? summary.slice(head.length) : ' ' + summary;
       const sample = String(entry.sample || '').trim();
-      h += `<p class='analysis'><b>${e(head)}</b>${sample ? ' – ' + e(sample) : ''}${e(rest)}`;
+      h += `<p class='analysis'><b>${e(head)}</b>${sample ? ' – ' + e(sample) : ''}${rich(rest)}`;
       if (entry.files && entry.files.length) {
         const names = entry.files.map(f => e(String(f.filePath).split(/[\\/]/).pop())).join(', ');
         h += `<br><span class='files'>${t('Dateien')}: ${names}</span>`;
       }
       h += '</p>';
+      if (entry.method === 'cv') h += CVTrace.svg(CVTrace.parse(Analysis.value(entry, 'trace')));
+      if (entry.method === 'sternVolmer') h += SternVolmer.svg(SternVolmer.fit(Analysis.value(entry, 'data'), Analysis.value(entry, 'quencherUnit'), Analysis.value(entry, 'tau0')));
     }
     return h + '</div></div>';
   }
@@ -183,14 +188,16 @@ mjx-container svg { max-width: 100%; height: auto; }`;
    * @param {string} projectName
    * @param {(refSeconds:number)=>Date} toDate Swift-Datum (Sekunden seit 2001) → Date
    */
-  function generatePDFHTML(experiments, projectName, toDate) {
+  function generatePDFHTML(experiments, projectName, toDate, opts = {}) {
     const e = htmlEscaped;
     const dateFmt = new Intl.DateTimeFormat(locale(), { dateStyle: 'long' });
     let body = '';
-    experiments.forEach((exp, index) => {
+    experiments.forEach((item, index) => {
+      const exp = item && item.experiment ? item.experiment : item;
+      const proj = item && item.experiment ? (item.project || '') : projectName;
       body += `<article class='experiment${index > 0 ? ' new-page' : ''}'>`;
       const meta = [dateFmt.format(toDate(exp.createdAt))];
-      if (projectName) meta.unshift(e(projectName));
+      if (proj) meta.unshift(e(proj));
       meta.push(exp.stages.length === 1 ? t('1 Stufe') : t('{0} Stufen', exp.stages.length));
       body += `
       <header class="doc-header">
@@ -199,7 +206,7 @@ mjx-container svg { max-width: 100%; height: auto; }`;
         <div class="meta">${meta.join("<span class='dot'>·</span>")}</div>
         ${exp.summary ? `<p class='lead'>${rich(exp.summary)}</p>` : ''}
       </header>`;
-      for (const stage of exp.stages) body += stageHTML(stage);
+      for (const stage of exp.stages) body += stageHTML(stage, opts);
       body += '</article>';
     });
     return `<!DOCTYPE html><html lang="${getLanguage()}"><head><meta charset="utf-8">

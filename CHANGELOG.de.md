@@ -2,7 +2,19 @@
 
 🇬🇧 [English version](CHANGELOG.md)
 
-## 1.6.1 – 19. Dezember 2026 (macOS)
+## 1.6.1 – 19. Dezember 2026 (macOS und Linux)
+
+> **Linux 1.6.1 Gleichstand-Release:** Die Linux-Version zieht direkt von `1.2.2` auf `1.6.1` nach und enthält
+> **alle** Funktionen aus `1.2.3`, `1.3.0`, `1.4.0`, `1.5.0`, `1.5.1`, `1.6.0` und `1.6.1` (optionale Lagerspalte,
+> Zugegeben-Häkchen, Zeilen per Ziehen umsortieren, Stern–Volmer-Analyse mit SVG-Diagramm, überarbeitete
+> Analytikformulare mit einklappbaren „Weiteren Angaben“, Flüssig-Flüssig-Extraktion, HPLC/UHPLC,
+> Cyclovoltammetrie mit SVG-Grafik, eigene Methodensymbole, projektbezogene XLSX/CSV/TSV-Lagerlisten,
+> gezieltes Duplizieren, Tag-Farben ändern, mehrstufige Analytik-Verschachtelung, PDF-Sammelexport, rollierende
+> Monatssicherung, UV/Vis-Konzentrationseinheiten `mol/L`/`mM`/`µM`, eingebündelter Offline-QM-NMR-Simulator
+> mit 2D-NMR / 3D-GNN / 8×–45× Beschleunigung, Multi-Gesprächs-KI-Chat mit 20 nativen JSON-Laborwerkzeugen,
+> optionaler Shell-/Python-Freigabe mit Sandbox + Deny-Liste, `Shift + Enter`-Composer, Inline-Bildern/Plots
+> sowie Überlaufschutz). Hinweis: Für den Offline-NMR-Simulator unter Linux wird eine Python-3-Umgebung mit
+> RDKit, NumPy und FastAPI benötigt (z. B. `~/.local/share/ChemJournal/nmr_venv/bin/python3` oder `NMR_PYTHON`).
 
 ### KI-Chat
 

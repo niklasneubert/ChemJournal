@@ -64,6 +64,26 @@ contextBridge.exposeInMainWorld('chemjournal', {
   // PDF
   exportPDF: (html, footer, suggestedName) => invoke('pdf:export', html, footer, suggestedName),
   exportPDFs: jobs => invoke('pdf:exportSeparate', jobs),
+  // Projekt-Lagerliste
+  inventoryChooseFile: () => invoke('inventory:chooseFile'),
+  inventoryRead: (filePath, sheet) => invoke('inventory:read', filePath, sheet),
+  inventoryLookup: (cas, link) => invoke('inventory:lookup', cas, link),
+  // Offline-NMR-Simulator
+  nmrStart: () => invoke('nmr:start'),
+  nmrStop: () => invoke('nmr:stop'),
+  // KI-Chat
+  aiListAgents: () => invoke('aichat:agents'),
+  aiGetSettings: () => invoke('aichat:getSettings'),
+  aiSetSettings: patch => invoke('aichat:setSettings', patch),
+  aiListConversations: agentId => invoke('aichat:listConversations', agentId),
+  aiSaveConversations: (agentId, index) => invoke('aichat:saveConversations', agentId, index),
+  aiLoadChat: (agentId, id) => invoke('aichat:loadChat', agentId, id),
+  aiSaveChat: (agentId, id, data) => invoke('aichat:saveChat', agentId, id, data),
+  aiEditSources: agentId => invoke('aichat:editSources', agentId),
+  aiSendTurn: payload => invoke('aichat:send', payload),
+  aiStopTurn: conversationId => invoke('aichat:stop', conversationId),
+  aiResolveImage: (agentId, target) => invoke('aichat:resolveImage', agentId, target),
+  aiOpenImage: (agentId, target) => invoke('aichat:openImage', agentId, target),
   // Fenster
   setSnapWidths: widths => invoke('window:setSnapWidths', widths),
   setTheme: theme => invoke('theme:set', theme),
@@ -71,7 +91,7 @@ contextBridge.exposeInMainWorld('chemjournal', {
   quitReady: () => ipcRenderer.send('app:quit-ready'),
   // Ereignisse aus dem Hintergrund (Menü, Änderungen anderer Rechner, CAS-Datenbank)
   on: (channel, fn) => {
-    const allowed = ['menu', 'journal:external', 'casdb:changed', 'app:prepare-quit', 'storage:changed', 'open-file', 'reshiki:changed', 'reshiki:closed'];
+    const allowed = ['menu', 'journal:external', 'casdb:changed', 'app:prepare-quit', 'storage:changed', 'open-file', 'reshiki:changed', 'reshiki:closed', 'aichat:event', 'open-tool'];
     if (!allowed.includes(channel)) return () => {};
     const listener = (_e, ...args) => fn(...args);
     ipcRenderer.on(channel, listener);

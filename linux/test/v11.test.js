@@ -62,7 +62,9 @@ test('Aufreinigung & Analytik: Zeilen wie im Experimentalteil (identisch zur Mac
   const ms = { method: 'ms', values: { kind: 'HRMS', ionization: 'ESI', ion: '[M+H]⁺', formula: 'C20H13F4N2', mzCalc: '345.1015', mzFound: '345.1012' } };
   assert.strictEqual(Analysis.summary(ms), 'HRMS (ESI): m/z [M+H]⁺ ber. für C20H13F4N2: 345.1015, gef.: 345.1012 (Δ = −0.9 ppm)');
   assert.strictEqual(Analysis.results({ method: 'column', values: { crudeMass: '250', isolatedMass: '180' } })[0].value, '72 %');
-  assert.strictEqual(Analysis.results({ method: 'uvVis', values: { concentration: '1e-5', absorbance: '0.45' } })[0].value, 'ε = 45 000 L·mol⁻¹·cm⁻¹');
+  // Seit 1.3.0: für ε werden Absorbanz, Konzentration und Schichtdicke explizit benötigt
+  assert.strictEqual(Analysis.results({ method: 'uvVis', values: { concentration: '1e-5', absorbance: '0.45' } }).length, 0);
+  assert.strictEqual(Analysis.results({ method: 'uvVis', values: { concentration: '1e-5', absorbance: '0.45', pathLength: '1' } })[0].value, 'ε = 45 000 L·mol⁻¹·cm⁻¹');
   const rot = { method: 'opticalRotation', values: { measured: '+0.253', concentration: '1.00', pathLength: '1', wavelength: '589 nm (Na-D)', temperature: '20', solvent: 'CHCl₃', literature: '+26.0' } };
   assert.strictEqual(Analysis.summary(rot), 'Drehwert: [α]D²⁰ = +25.3 (c 1.00, CHCl₃); Literatur: +26.0; optische Reinheit 97 %');
   assert.strictEqual(Analysis.summary({ method: 'opticalRotation', values: { specific: '−12.4', wavelength: '546 nm (Hg)', temperature: '25' } }), 'Drehwert: [α]₅₄₆²⁵ = −12.4');
@@ -85,8 +87,8 @@ test('Untergeordnete Analytik-Einträge: Reihenfolge prüfen, parentID speichern
   assert.deepStrictEqual(Analysis.normalizedHierarchy([a, b, c, d]).map(e => e.parentID), [undefined, a.id, a.id, undefined]);
   // übergeordneter Eintrag fehlt (gelöscht) → wieder oberste Ebene
   assert.deepStrictEqual(Analysis.normalizedHierarchy([b, c, d]).map(e => e.parentID), [undefined, undefined, undefined]);
-  // steht hinter einem anderen Eintrag oberster Ebene → wieder oberste Ebene
-  assert.deepStrictEqual(Analysis.normalizedHierarchy([a, d, b]).map(e => e.parentID), [undefined, undefined, undefined]);
+  // Seit 1.4.0: mehrstufige Hierarchie erlaubt Verweis auf weiter oben stehenden Eintrag
+  assert.deepStrictEqual(Analysis.normalizedHierarchy([a, d, b]).map(e => e.parentID), [undefined, undefined, a.id]);
   assert.strictEqual(Analysis.normalizeEntry(JSON.parse(JSON.stringify(b))).parentID, a.id);
   assert.ok(!('parentID' in Analysis.normalizeEntry({ method: 'nmr' })));
   // neue Einträge sind leer (keine Werte vom letzten Eintrag derselben Methode)
@@ -193,8 +195,10 @@ test('Tägliche Backups bleiben 30 Tage, manuelle bleiben immer', () => {
   h.manualBackup(journal, start);
   for (let day = 0; day < 45; day++) h.dailyBackup(journal, new Date(start.getTime() + day * 86400000));
   const names = h.backups().map(b => path.basename(b.url));
-  const daily = names.filter(n => !n.includes('manuell'));
+  const daily = names.filter(n => /^ChemJournal-\d{4}-\d{2}-\d{2}\.json$/.test(n));
+  const monthly = names.filter(n => /^ChemJournal-Monat-\d{4}-\d{2}\.json$/.test(n));
   assert.strictEqual(daily.length, 31);
+  assert.strictEqual(monthly.length, 1);
   assert.ok(names.some(n => n.includes('manuell')));
   assert.ok(daily.includes(`ChemJournal-${dayString(new Date(start.getTime() + 44 * 86400000))}.json`));
   assert.ok(!daily.includes(`ChemJournal-${dayString(new Date(start.getTime() + 13 * 86400000))}.json`));

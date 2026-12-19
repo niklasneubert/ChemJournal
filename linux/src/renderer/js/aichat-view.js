@@ -1,0 +1,282 @@
+// KI-Chat-Oberfläche für Linux (1:1-Parität zu macOS 1.6.1):
+// - Mehrere benannte Gespräche (Antigravity)
+// - Ordner-Freigaben + persistenter Opt-in-Schalter für Shell/Python + aktive Warn-Pill
+// - Shift+Enter Zeilenumbruch (auto-growing ohne Springen/Scroll-Jump)
+// - Sichere Inline-Darstellung lokaler Bilder/Plots + Klick zum Öffnen
+// - Überlaufsichere Blasen & MathJax-Formeln
+import { html, CJ, api, t, useState, useEffect, useRef, uuid } from './lib.js';
+import { Icon } from './icons.js';
+import { ask } from './ui.js';
+
+const ORIGINAL_ID = '72473B04-F674-4D7B-AAE6-634C588CBF13';
+
+function extractMediaTargets(text) {
+  const targets = new Set();
+  const s = String(text || '');
+  for (const m of s.matchAll(/!\[[^\]]*\]\((?:<([^>\n]+)>|([^)\n]+))\)/g)) {
+    const tgt = (m[1] || m[2] || '').trim();
+    if (tgt) targets.add(tgt);
+  }
+  for (const m of s.matchAll(/\[[^\]]+\]\((file:\/\/[^)\s]+)\)/g)) {
+    if (m[1]) targets.add(m[1]);
+  }
+  return Array.from(targets);
+}
+
+export function AIChatTab({ agentId = 'antigravity', aiSettings, onUpdateAISettings }) {
+  const [agents, setAgents] = useState([]);
+  const [index, setIndex] = useState({ ids: [ORIGINAL_ID], names: {}, selected: ORIGINAL_ID });
+  const [chat, setChat] = useState({ session: null, digest: null, messages: [], draft: '' });
+  const [isRunning, setIsRunning] = useState(false);
+  const [mediaMap, setMediaMap] = useState({});
+  const scrollRef = useRef(null);
+  const composerRef = useRef(null);
+  const chatRef = useRef(chat);
+  chatRef.current = chat;
+  const indexRef = useRef(index);
+  indexRef.current = index;
+  const allowShell = aiSettings.allowShellForSharedFiles === true;
+  const agentInfo = agents.find(a => a.id === agentId) || { id: agentId, title: agentId === 'claudeCode' ? 'Claude Code' : agentId === 'codex' ? 'Codex' : 'Antigravity', installed: false };
+
+  useEffect(() => {
+    api.aiListAgents().then(setAgents);
+    api.aiListConversations(agentId).then(idx => {
+      setIndex(idx);
+      return api.aiLoadChat(agentId, idx.selected);
+    }).then(c => setChat(c));
+  }, [agentId]);
+
+  // Lokale Bilder asynchron über sicheren Main-Process auflösen
+  useEffect(() => {
+    const targets = new Set();
+    for (const m of chat.messages) {
+      if (m.role !== 'user') extractMediaTargets(m.text).forEach(x => targets.add(x));
+    }
+    const missing = Array.from(targets).filter(x => !(x in mediaMap));
+    if (!missing.length) return;
+    let alive = true;
+    Promise.all(missing.map(tgt => api.aiResolveImage(agentId, tgt).then(res => [tgt, res]))).then(pairs => {
+      if (!alive) return;
+      setMediaMap(prev => {
+        const next = { ...prev };
+        for (const [k, v] of pairs) next[k] = v || null;
+        return next;
+      });
+    });
+    return () => { alive = false; };
+  }, [chat.messages, agentId]);
+
+  // Streaming-Events
+  useEffect(() => {
+    const off = api.on('aichat:event', ev => {
+      if (ev.conversationId !== indexRef.current.selected) return;
+      if (ev.type === 'delta') {
+        setChat(c => {
+          const msgs = c.messages.slice();
+          const last = msgs[msgs.length - 1];
+          if (last && last.role === 'assistant' && last.isStreaming) {
+            msgs[msgs.length - 1] = { ...last, text: last.text + ev.text };
+          }
+          return { ...c, messages: msgs };
+        });
+      } else if (ev.type === 'reset') {
+        setChat(c => {
+          const msgs = c.messages.slice();
+          const last = msgs[msgs.length - 1];
+          if (last && last.role === 'assistant' && last.isStreaming) msgs[msgs.length - 1] = { ...last, text: '' };
+          return { ...c, messages: msgs };
+        });
+      } else if (ev.type === 'notice') {
+        setChat(c => {
+          const msgs = c.messages.slice();
+          const idx = msgs.findIndex(m => m.role === 'assistant' && m.isStreaming);
+          const item = { id: uuid(), role: 'notice', text: ev.text, isStreaming: false };
+          if (idx >= 0) msgs.splice(idx, 0, item); else msgs.push(item);
+          return { ...c, messages: msgs };
+        });
+      } else if (ev.type === 'error') {
+        setIsRunning(false);
+        setChat(c => {
+          const msgs = c.messages.filter(m => !(m.role === 'assistant' && m.isStreaming && !m.text));
+          msgs.push({ id: uuid(), role: 'notice', text: ev.text, isStreaming: false });
+          const next = { ...c, messages: msgs };
+          api.aiSaveChat(agentId, indexRef.current.selected, next);
+          return next;
+        });
+      } else if (ev.type === 'done') {
+        setIsRunning(false);
+        setChat(c => {
+          const msgs = c.messages.slice();
+          const last = msgs[msgs.length - 1];
+          if (last && last.role === 'assistant' && last.isStreaming) {
+            msgs[msgs.length - 1] = { ...last, text: ev.text || last.text, isStreaming: false };
+          }
+          const next = { ...c, session: ev.session || c.session, digest: ev.digest || c.digest, messages: msgs };
+          api.aiSaveChat(agentId, indexRef.current.selected, next);
+          return next;
+        });
+      }
+    });
+    return off;
+  }, [agentId]);
+
+  // MathJax nach Abschluss einer Antwort
+  useEffect(() => {
+    if (!isRunning && scrollRef.current && window.MathJax?.typesetPromise) {
+      window.MathJax.typesetPromise([scrollRef.current]).catch(() => {});
+    }
+    if (scrollRef.current) {
+      const el = scrollRef.current;
+      if (el.scrollHeight - el.scrollTop - el.clientHeight < 120) el.scrollTop = el.scrollHeight;
+    }
+  }, [chat.messages, isRunning]);
+
+  // Höhe des Eingabefelds seiteneffektfrei anpassen (max 10 Zeilen)
+  useEffect(() => {
+    const ta = composerRef.current;
+    if (!ta) return;
+    const prevTop = ta.scrollTop;
+    ta.style.height = 'auto';
+    const nextH = Math.min(200, Math.max(30, ta.scrollHeight));
+    ta.style.height = `${nextH}px`;
+    ta.style.overflowY = ta.scrollHeight > 200 ? 'auto' : 'hidden';
+    if (ta.scrollHeight <= 200) ta.scrollTop = 0;
+    else ta.scrollTop = prevTop;
+  }, [chat.draft]);
+
+  const selectConversation = async id => {
+    await api.aiSaveChat(agentId, index.selected, chatRef.current);
+    const next = { ...index, selected: id };
+    setIndex(next);
+    await api.aiSaveConversations(agentId, next);
+    setChat(await api.aiLoadChat(agentId, id));
+    setIsRunning(false);
+  };
+
+  const addConversation = async () => {
+    await api.aiSaveChat(agentId, index.selected, chatRef.current);
+    const id = uuid();
+    const next = { ...index, ids: [id, ...index.ids], selected: id };
+    setIndex(next);
+    await api.aiSaveConversations(agentId, next);
+    setChat({ session: null, digest: null, messages: [], draft: '' });
+    setIsRunning(false);
+  };
+
+  const renameConversation = async id => {
+    const cur = index.names?.[id] || '';
+    const answer = window.prompt(t('Gespräch umbenennen'), cur);
+    if (!answer || !answer.trim()) return;
+    const next = { ...index, names: { ...(index.names || {}), [id]: answer.trim() } };
+    setIndex(next);
+    await api.aiSaveConversations(agentId, next);
+  };
+
+  const send = async () => {
+    const q = chat.draft.trim();
+    if (!q || isRunning) return;
+    const userMsg = { id: uuid(), role: 'user', text: q, isStreaming: false };
+    const replyMsg = { id: uuid(), role: 'assistant', text: '', isStreaming: true };
+    const next = { ...chat, draft: '', messages: [...chat.messages, userMsg, replyMsg] };
+    setChat(next);
+    setIsRunning(true);
+    await api.aiSaveChat(agentId, index.selected, next);
+    await api.aiSendTurn({ agentId, conversationId: index.selected, question: q });
+  };
+
+  const stop = () => {
+    api.aiStopTurn(index.selected);
+    setIsRunning(false);
+  };
+
+  const onComposerKeyDown = e => {
+    const action = CJ.ChatMarkdown.resolveComposerKey({
+      key: e.key,
+      shiftKey: e.shiftKey,
+      altKey: e.altKey,
+      ctrlKey: e.ctrlKey,
+      metaKey: e.metaKey,
+      isComposing: e.nativeEvent?.isComposing || e.isComposing,
+    });
+    if (action === 'send') {
+      e.preventDefault();
+      send();
+    } else if (action === 'newline') {
+      // Standard-Verhalten der Textarea fügt `\n` sauber an Cursor/Markierung ein
+      return;
+    }
+  };
+
+  const onBubbleClick = e => {
+    const target = e.target.closest('img.chat-image[data-path], a.local-file[data-path]');
+    if (!target) return;
+    e.preventDefault();
+    api.aiOpenImage(agentId, target.dataset.path);
+  };
+
+  return html`<div class="ai-chat-shell">
+    ${agentId === 'antigravity' && html`<aside class="ai-sidebar">
+      <div class="ai-sidebar-title"><${Icon} name="folder" /> ChemJournal-Laborjournal</div>
+      <button class="btn ai-new-btn" onClick=${addConversation}><${Icon} name="square.and.pencil" /> ${t('Neues Gespräch')}</button>
+      <div class="ai-conv-list">
+        ${index.ids.map(id => {
+          const label = index.names?.[id] || (id === index.selected ? chat.messages.find(m => m.role === 'user')?.text : null) || t('Neues Gespräch');
+          return html`<div key=${id} class=${'ai-conv-row' + (id === index.selected ? ' active' : '')}
+            onClick=${() => selectConversation(id)} onDoubleClick=${() => renameConversation(id)} title=${label}>
+            <${Icon} name="bubble.left" /><span>${label}</span>
+          </div>`;
+        })}
+      </div>
+      <div class="ai-sidebar-footer">
+        <button class="link-button" onClick=${() => api.aiEditSources(agentId)}>
+          <${Icon} name="folder.badge.gearshape" /> ${t('Freigaben bearbeiten …')}
+        </button>
+        <label class="ai-shell-toggle" title=${t('Erlaubt run_command, Shell und Python nur zum Auflisten freigegebener Ordner, Entpacken in Temp/Scratch und Auslesen/Plotten (inkl. Bruker fid/1r). Originaldateien bleiben unverändert.')}>
+          <input type="checkbox" checked=${allowShell}
+            onChange=${e => onUpdateAISettings({ allowShellForSharedFiles: e.target.checked })} />
+          <span>${t('Shell / Python für Auswertung freigegebener Dateien erlauben')}</span>
+        </label>
+      </div>
+    </aside>`}
+    <div class="ai-main">
+      <div class="ai-transcript" ref=${scrollRef} onClick=${onBubbleClick}>
+        <div class="ai-chat-inner">
+          ${chat.messages.length === 0 && html`<div class="ai-empty">
+            <div class="ai-empty-icon"><${Icon} name="sparkles" /></div>
+            <h2>${agentInfo.title}</h2>
+            <p class="secondary">${agentInfo.installed
+              ? t('Dein Gespräch wird auf diesem Rechner gespeichert. Beim nächsten Öffnen kannst du hier weiterfragen.')
+              : t('{0} wurde auf diesem Rechner nicht gefunden.', agentInfo.title)}</p>
+          </div>`}
+          ${chat.messages.map(m => {
+            if (m.role === 'user') {
+              return html`<div key=${m.id} class="ai-msg user"><div class="ai-bubble">${m.text}</div></div>`;
+            }
+            const rendered = CJ.ChatMarkdown.render(m.text, tgt => mediaMap[tgt] || null);
+            return html`<div key=${m.id} class=${'ai-msg ' + m.role}>
+              <div class="ai-bubble" dangerouslySetInnerHTML=${{ __html: rendered || (m.isStreaming ? '<span class="ai-dots"><i></i><i></i><i></i></span>' : '') }}></div>
+            </div>`;
+          })}
+        </div>
+      </div>
+      <div class="ai-footer">
+        <div class="ai-context-row">
+          <span class="caption secondary">${t('Journaltexte werden für diesen Chat mit {0} geteilt.', agentInfo.title)}</span>
+          ${agentId === 'antigravity' && allowShell && html`<span class="ai-shell-pill">
+            <${Icon} name="terminal" /> ${t('Shell / Python aktiv')}
+            <button type="button" title=${t('Shell-/Python-Freigabe deaktivieren')}
+              onClick=${() => onUpdateAISettings({ allowShellForSharedFiles: false })}><${Icon} name="xmark.circle.fill" /></button>
+          </span>`}
+        </div>
+        <div class="ai-composer">
+          <textarea ref=${composerRef} rows="1" class="ai-input" placeholder=${t('Frage an {0} …', agentInfo.title)}
+            value=${chat.draft} onKeyDown=${onComposerKeyDown}
+            onInput=${e => setChat(c => ({ ...c, draft: e.target.value }))}></textarea>
+          ${isRunning
+            ? html`<button class="icon-button" title=${t('Antwort abbrechen')} onClick=${stop}><${Icon} name="stop.circle.fill" /></button>`
+            : html`<button class="icon-button blue" disabled=${!chat.draft.trim()} title=${t('Senden (↩) – neue Zeile mit ⇧↩ oder ⌥↩')} onClick=${send}><${Icon} name="arrow.up.circle.fill" /></button>`}
+        </div>
+      </div>
+    </div>
+  </div>`;
+}

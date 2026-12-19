@@ -21,7 +21,10 @@ const num = (v, fallback) => (typeof v === 'number' && Number.isFinite(v) ? v : 
 
 /** Ergänzt fehlende Felder (ältere oder fremde Dateien), damit die App und die Mac-Version sie lesen können. */
 function normalizeChemical(c = {}) {
-  return { id: str(c.id) || uuid(), name: str(c.name), equivalents: str(c.equivalents), cas: str(c.cas), molarMass: str(c.molarMass), density: str(c.density), amount: str(c.amount), volume: str(c.volume), mass: str(c.mass), purity: str(c.purity) };
+  const out = { id: str(c.id) || uuid(), name: str(c.name), equivalents: str(c.equivalents), cas: str(c.cas), molarMass: str(c.molarMass), density: str(c.density), amount: str(c.amount), volume: str(c.volume), mass: str(c.mass), purity: str(c.purity) };
+  if (typeof c.storage === 'string' && c.storage) out.storage = c.storage;
+  if (c.isAdded === true) out.isAdded = true;
+  return out;
 }
 function normalizeYield(y = {}) {
   const out = { id: str(y.id) || uuid(), name: str(y.name), cas: str(y.cas), molarMass: str(y.molarMass), density: str(y.density), amount: str(y.amount), volume: str(y.volume), mass: str(y.mass) };
@@ -50,8 +53,22 @@ function normalizeExperiment(e = {}) {
   return { id: str(e.id) || uuid(), title: str(e.title), summary: str(e.summary), stages: (e.stages || []).map(normalizeStage), createdAt: num(e.createdAt, nowRef()), updatedAt: num(e.updatedAt, nowRef()),
     isMarked: e.isMarked === true, tags };
 }
+function normalizeInventory(inv) {
+  if (!inv || typeof inv !== 'object') return null;
+  const file = typeof inv.file === 'string' ? inv.file : null;
+  const sheet = typeof inv.sheet === 'string' ? inv.sheet : '';
+  const headerRow = typeof inv.headerRow === 'number' && Number.isFinite(inv.headerRow) ? inv.headerRow : 1;
+  const col = c => c && typeof c === 'object' && typeof c.index === 'number' && typeof c.name === 'string' ? { index: c.index, name: c.name } : null;
+  const cas = col(inv.cas), location = col(inv.location);
+  if (!file || !cas || !location) return null;
+  return { file, sheet, headerRow, cas, location };
+}
+
 function normalizeProject(p = {}) {
-  return { id: str(p.id) || uuid(), title: str(p.title), isExpanded: p.isExpanded !== false, experiments: (p.experiments || []).map(normalizeExperiment) };
+  const out = { id: str(p.id) || uuid(), title: str(p.title), isExpanded: p.isExpanded !== false, experiments: (p.experiments || []).map(normalizeExperiment) };
+  const inv = normalizeInventory(p.inventory);
+  if (inv) out.inventory = inv;
+  return out;
 }
 function normalizeProjects(list) {
   if (!Array.isArray(list)) throw new Error('Kein Journal (Liste von Projekten erwartet)');

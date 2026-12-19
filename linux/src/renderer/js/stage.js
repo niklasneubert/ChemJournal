@@ -1,5 +1,5 @@
 // Stufe eines Ansatzes – entspricht StageView.swift, ReactionImageView.swift, AnalysisSectionView.swift.
-import { html, CJ, api, t, useState, useRef, useEffect, useLayoutEffect, uuid, nowRef, refToDate, formatLong, formatAbbrevTime } from './lib.js';
+import { html, CJ, api, t, useState, useRef, useEffect, useLayoutEffect, uuid, nowRef, refToDate, formatLong, formatAbbrevTime, stored, remember } from './lib.js';
 import { Icon } from './icons.js';
 import { ask, openContextMenu, openMenuAt, alertOK } from './ui.js';
 import { store } from './store.js';
@@ -267,11 +267,14 @@ function ReactionImage({ data, onChange }) {
 const A = () => CJ.Analysis;
 
 function AnalysisSection({ entries, onChange }) {
+  const [uvVisUnit, setUvVisUnit] = useState(() => CJ.Units.unit('concentration', stored('unit.uvVis.concentration', 'mol/L')));
+  const chooseUvVisUnit = sym => { remember('unit.uvVis.concentration', sym); setUvVisUnit(CJ.Units.unit('concentration', sym)); };
   const norm = list => A().normalizedHierarchy(list);
-  /** Eintrag und seine untergeordneten Einträge (nur bei Einträgen oberster Ebene): [start, end). */
+  /** Eintrag und alle darunter verschachtelten Einträge (mehrstufig): [start, end). */
   const blockRange = (i, list) => {
+    const ids = A().branchIds(list, list[i].id);
     let end = i + 1;
-    if (!list[i].parentID) while (end < list.length && list[end].parentID === list[i].id) end++;
+    while (end < list.length && ids.has(list[end].id)) end++;
     return [i, end];
   };
   const withoutParent = e => { const out = { ...e }; delete out.parentID; return out; };
@@ -288,53 +291,73 @@ function AnalysisSection({ entries, onChange }) {
     if (i < 0 || j < 0 || j >= list.length) return list;
     const out = list.slice(); [out[i], out[j]] = [out[j], out[i]]; return norm(out);
   });
-  // Löschen: untergeordnete Einträge bleiben als Einträge oberster Ebene erhalten
-  const remove = id => onChange(list => list.filter(e => e.id !== id).map(e => (e.parentID === id ? withoutParent(e) : e)));
+  // Löschen: untergeordnete Einträge bleiben erhalten (rücken eine Ebene hoch)
+  const remove = id => onChange(list => {
+    const target = list.find(e => e.id === id);
+    const fallbackParent = target && target.parentID ? target.parentID : null;
+    return norm(list.filter(e => e.id !== id).map(e => {
+      if (e.parentID !== id) return e;
+      if (fallbackParent) return { ...e, parentID: fallbackParent };
+      return withoutParent(e);
+    }));
+  });
 
-  // MARK: Unterordnen
+  // MARK: Mehrstufiges Unterordnen
   const isVisible = entry => {
-    if (!entry.parentID) return true;
-    const parent = entries.find(e => e.id === entry.parentID);
-    return !parent || parent.isExpanded;
+    let cur = entry, guard = 0;
+    while (cur && cur.parentID && guard++ < 20) {
+      const parent = entries.find(e => e.id === cur.parentID);
+      if (!parent) break;
+      if (!parent.isExpanded) return false;
+      cur = parent;
+    }
+    return true;
   };
-  /** Mögliche übergeordnete Einträge: alle anderen Einträge oberster Ebene (nicht für Einträge mit eigenen Untereinträgen). */
+  /** Mögliche übergeordnete Einträge: alle weiter oben stehenden Einträge außerhalb des eigenen Zweigs. */
   const nestTargets = entry => {
-    if (entry.parentID || entries.some(e => e.parentID === entry.id)) return [];
-    return entries.filter(e => !e.parentID && e.id !== entry.id).map(e => {
+    const idx = entries.findIndex(e => e.id === entry.id);
+    if (idx <= 0) return [];
+    const own = A().branchIds(entries, entry.id);
+    return entries.slice(0, idx).filter(e => !own.has(e.id)).map(e => {
       const sample = (e.sample || '').trim();
       return { id: e.id, title: sample ? `${A().heading(e)} – ${sample}` : A().heading(e) };
     });
   };
   const nestIn = (list, id, parentID) => {
     const i = list.findIndex(e => e.id === id);
-    if (i < 0) return list;
+    if (i < 0 || id === parentID) return list;
+    const own = A().branchIds(list, id);
+    if (own.has(parentID)) return list;
     const out = list.slice();
-    const [moving] = out.splice(i, 1);
+    const [b0, b1] = blockRange(i, out);
+    const moving = out.splice(b0, b1 - b0);
     const p = out.findIndex(e => e.id === parentID);
     if (p < 0) return list;
-    out.splice(blockRange(p, out)[1], 0, { ...moving, parentID });
+    moving[0] = { ...moving[0], parentID };
+    out.splice(blockRange(p, out)[1], 0, ...moving);
     const pi = out.findIndex(e => e.id === parentID);
     out[pi] = { ...out[pi], isExpanded: true };
     return norm(out);
   };
   const nest = (id, parentID) => onChange(list => nestIn(list, id, parentID));
-  /** Herauslösen: als Eintrag oberster Ebene hinter den Block des bisherigen übergeordneten Eintrags. */
+  /** Herauslösen: eine Ebene nach oben (bewegt gesamten Zweig mit). */
   const unnestIn = (list, id) => {
     const i = list.findIndex(e => e.id === id);
     if (i < 0 || !list[i].parentID) return list;
-    const parentID = list[i].parentID;
+    const parent = list.find(e => e.id === list[i].parentID);
     const out = list.slice();
-    const [moving] = out.splice(i, 1);
-    const p = out.findIndex(e => e.id === parentID);
-    out.splice(p >= 0 ? blockRange(p, out)[1] : i, 0, withoutParent(moving));
+    const [b0, b1] = blockRange(i, out);
+    const moving = out.splice(b0, b1 - b0);
+    if (parent && parent.parentID) moving[0] = { ...moving[0], parentID: parent.parentID };
+    else moving[0] = withoutParent(moving[0]);
+    const p = parent ? out.findIndex(e => e.id === parent.id) : -1;
+    out.splice(p >= 0 ? blockRange(p, out)[1] : b0, 0, ...moving);
     return norm(out);
   };
   const unnest = id => onChange(list => unnestIn(list, id));
 
-  // Umsortieren per Ziehen am Farbstreifen (wie auf dem Mac): Die Karte wandert an die Stelle unter dem Zeiger.
-  // Ein Eintrag oberster Ebene wandert mit seinen untergeordneten Einträgen; ein untergeordneter Eintrag gehört danach
-  // zum nächsten Eintrag oberster Ebene darüber. Deutlich nach rechts ziehen ordnet unter, nach links löst heraus.
-  const INDENT = 40;
+  // Umsortieren & mehrstufiges Ein-/Ausrücken per Ziehen am Farbstreifen
+  const INDENT_STEP = 36;
   const boxRef = useRef(null);
   const [dragging, setDragging] = useState(null);
   const [dragDX, setDragDX] = useState(0);
@@ -348,10 +371,9 @@ function AnalysisSection({ entries, onChange }) {
     setDragDX(0);
     const onMoveEvt = ev => {
       setDragDX(ev.clientX - startX);
-      // Mitte jeder sichtbaren Karte; eingeklappte untergeordnete Einträge stehen an der Stelle ihres übergeordneten Eintrags
       const mids = {};
       for (const c of boxRef.current.querySelectorAll('.analysis-card[data-id]')) { const r = c.getBoundingClientRect(); mids[c.dataset.id] = r.top + r.height / 2; }
-      const midY = x => mids[x.id] ?? (x.parentID != null ? mids[x.parentID] : undefined) ?? Infinity;
+      const midY = x => mids[x.id] ?? Infinity;
       onChange(list => {
         const from = list.findIndex(x => x.id === id);
         if (from < 0) return list;
@@ -359,20 +381,12 @@ function AnalysisSection({ entries, onChange }) {
         const rest = list.slice(0, b0).concat(list.slice(b1));
         const moving = list.slice(b0, b1);
         let target = 0;
-        if (!list[from].parentID) {
-          // nur zwischen ganzen Blöcken einfügen
-          for (let k = 0; k < rest.length;) {
-            const end = blockRange(k, rest)[1];
-            if (midY(rest[k]) < ev.clientY) target = end;
-            k = end;
-          }
-        } else target = rest.filter(x => midY(x) < ev.clientY).length;
-        let result = rest.slice(0, target).concat(moving, rest.slice(target));
-        if (list[from].parentID) {
-          const parent = result.slice(0, target).reverse().find(x => !x.parentID);
-          result[target] = parent ? { ...result[target], parentID: parent.id } : withoutParent(result[target]);
+        for (let k = 0; k < rest.length;) {
+          const end = !rest[k].parentID ? blockRange(k, rest)[1] : k + 1;
+          if (midY(rest[k]) < ev.clientY) target = end;
+          k = end;
         }
-        result = norm(result);
+        let result = norm(rest.slice(0, target).concat(moving, rest.slice(target)));
         const same = result.length === list.length && result.every((x, k) => x.id === list[k].id && x.parentID === list[k].parentID);
         return same ? list : result;
       });
@@ -382,16 +396,30 @@ function AnalysisSection({ entries, onChange }) {
       handle.removeEventListener('pointerup', onUp);
       handle.removeEventListener('pointercancel', onUp);
       const dx = ev.type === 'pointerup' ? ev.clientX - startX : 0;
-      onChange(list => {
-        const i = list.findIndex(x => x.id === id);
-        if (i < 0) return list;
-        if (dx > INDENT && !list[i].parentID && !list.some(x => x.parentID === id)) {
-          const parent = list.slice(0, i).reverse().find(x => !x.parentID);
-          return parent ? nestIn(list, id, parent.id) : list;
-        }
-        if (dx < -INDENT && list[i].parentID) return unnestIn(list, id);
-        return list;
-      });
+      const steps = Math.trunc(dx / INDENT_STEP);
+      if (steps !== 0) {
+        onChange(list => {
+          let cur = list;
+          if (steps > 0) {
+            for (let s = 0; s < steps; s++) {
+              const i = cur.findIndex(x => x.id === id);
+              if (i <= 0) break;
+              const own = A().branchIds(cur, id);
+              const myDepth = A().nestingDepth(cur, id);
+              const prev = cur.slice(0, i).reverse().find(x => !own.has(x.id) && A().nestingDepth(cur, x.id) === myDepth);
+              if (!prev) break;
+              cur = nestIn(cur, id, prev.id);
+            }
+          } else {
+            for (let s = 0; s < Math.abs(steps); s++) {
+              const i = cur.findIndex(x => x.id === id);
+              if (i < 0 || !cur[i].parentID) break;
+              cur = unnestIn(cur, id);
+            }
+          }
+          return cur;
+        });
+      }
       setDragging(null);
       setDragDX(0);
     };
@@ -403,7 +431,6 @@ function AnalysisSection({ entries, onChange }) {
     const i = list.findIndex(e => e.id === id);
     if (i < 0) return list;
     const copy = { ...list[i], id: uuid(), createdAt: nowRef(), values: { ...list[i].values }, files: list[i].files.map(f => ({ ...f, id: uuid() })) };
-    // Kopie eines übergeordneten Eintrags hinter seine untergeordneten Einträge (ohne diese mitzukopieren)
     const out = list.slice(); out.splice(blockRange(i, list)[1], 0, copy); return norm(out);
   });
 
@@ -422,6 +449,8 @@ function AnalysisSection({ entries, onChange }) {
       </div>`)}
     </div>`}
     ${entries.map((entry, i) => isVisible(entry) && html`<${AnalysisCard} key=${entry.id} entry=${entry}
+      depth=${A().nestingDepth(entries, entry.id)}
+      uvVisUnit=${uvVisUnit} onChooseUvVisUnit=${chooseUvVisUnit}
       onUpdate=${fn => update(entry.id, fn)} onDelete=${() => remove(entry.id)}
       onDuplicate=${() => duplicate(entry.id)} onMove=${off => move(entry.id, off)} canUp=${i > 0} canDown=${i < entries.length - 1}
       dragging=${dragging === entry.id} dragDX=${dragging === entry.id ? dragDX : 0} onHandleDown=${e => startDrag(entry.id, e)}
@@ -430,15 +459,27 @@ function AnalysisSection({ entries, onChange }) {
   </div>`;
 }
 
-function AnalysisCard({ entry, onUpdate, onDelete, onDuplicate, onMove, canUp, canDown, dragging, dragDX = 0, onHandleDown, childCount = 0, nestTargets = [], onNest, onUnnest }) {
+function AnalysisCard({ entry, depth = 0, uvVisUnit, onChooseUvVisUnit, onUpdate, onDelete, onDuplicate, onMove, canUp, canDown, dragging, dragDX = 0, onHandleDown, childCount = 0, nestTargets = [], onNest, onUnnest }) {
   const [dropTarget, setDropTarget] = useState(false);
   const [existing, setExisting] = useState({});
+  const [showDetails, setShowDetails] = useState(false);
+  const summaryRef = useRef(null);
   const group = A().group(entry.method);
   const setValue = (key, v) => onUpdate(e => { const values = { ...e.values }; if (v) values[key] = v; else delete values[key]; return { ...e, values }; });
-  const fields = A().fields(entry.method);
+  const allFields = A().fields(entry.method).filter(f => A().includesField(entry, f));
+  const mainFields = allFields.filter(f => !A().isDetail(entry.method, f.key));
+  const detailFields = allFields.filter(f => A().isDetail(entry.method, f.key));
+  const hasDetailValues = detailFields.some(f => !!(entry.values[f.key] || '').trim());
+  const hint = A().inputHint(entry);
   const results = A().results(entry);
+  const summaryText = A().summary(entry, { uvVisConcentrationUnit: uvVisUnit });
   const filesKey = entry.files.map(f => f.filePath).join('\n');
   useEffect(() => { api.filesExist(entry.files.map(f => f.filePath)).then(r => setExisting(r || {})); }, [filesKey]);
+  useEffect(() => {
+    if (!entry.isExpanded && summaryRef.current && CJ.containsFormulas(summaryText) && window.MathJax?.typesetPromise) {
+      window.MathJax.typesetPromise([summaryRef.current]).catch(() => {});
+    }
+  }, [entry.isExpanded, summaryText]);
 
   const link = paths => onUpdate(e => {
     const files = e.files.slice();
@@ -454,17 +495,27 @@ function AnalysisCard({ entry, onUpdate, onDelete, onDuplicate, onMove, canUp, c
     { label: t('Duplizieren'), icon: 'doc.on.doc', action: onDuplicate },
     ...(canUp ? [{ label: t('Nach oben'), action: () => onMove(-1) }] : []),
     ...(canDown ? [{ label: t('Nach unten'), action: () => onMove(1) }] : []),
-    ...(entry.parentID ? [{ label: t('Herauslösen'), icon: 'list.bullet.indent', action: onUnnest }]
-      : nestTargets.length ? ['separator', { header: t('Unterordnen unter') }, ...nestTargets.map(x => ({ label: x.title, action: () => onNest(x.id) }))] : []),
+    ...(entry.parentID ? [{ label: t('Herauslösen'), icon: 'list.bullet.indent', action: onUnnest }] : []),
+    ...(nestTargets.length ? ['separator', { header: t('Unterordnen unter') }, ...nestTargets.map(x => ({ label: x.title, action: () => onNest(x.id) }))] : []),
     'separator',
-    { label: t('Zusammenfassung kopieren'), icon: 'doc.text', action: () => navigator.clipboard.writeText(A().summary(entry)) },
+    { label: t('Zusammenfassung kopieren'), icon: 'doc.text', action: () => navigator.clipboard.writeText(summaryText) },
   ]);
 
-  return html`<div class=${'analysis-card ' + group + (dropTarget ? ' drop-target' : '') + (dragging ? ' dragging' : '') + (entry.parentID ? ' nested' : '')} data-id=${entry.id}
-    style=${dragDX ? { translate: `${Math.max(-30, Math.min(30, dragDX * 0.5))}px 0` } : null}
+  const renderField = f => {
+    if (entry.method === 'uvVis' && f.key === 'concentration') {
+      return html`<${ConcentrationFieldCell} key=${f.key} field=${f} value=${entry.values[f.key] || ''} unit=${uvVisUnit} onChooseUnit=${onChooseUvVisUnit} onChange=${v => setValue(f.key, v)} />`;
+    }
+    return html`<${FieldCell} key=${f.key} field=${f} value=${entry.values[f.key] || ''} onChange=${v => setValue(f.key, v)} />`;
+  };
+  const cvSVG = entry.method === 'cv' ? CJ.CVTrace.svg(CJ.CVTrace.parse(entry.values.trace || ''), 420, 130) : '';
+  const svSVG = entry.method === 'sternVolmer' ? CJ.SternVolmer.svg(CJ.SternVolmer.fit(entry.values.data || '', entry.values.quencherUnit, entry.values.tau0), 420, 140) : '';
+
+  const marginLeft = Math.min(depth, 6) * 24;
+  return html`<div class=${'analysis-card ' + group + (dropTarget ? ' drop-target' : '') + (dragging ? ' dragging' : '') + (depth > 0 ? ' nested' : '')} data-id=${entry.id}
+    style=${{ marginLeft: marginLeft ? `${marginLeft}px` : undefined, translate: dragDX ? `${Math.max(-48, Math.min(48, dragDX * 0.5))}px 0` : undefined }}
     onDragOver=${e => { if ([...e.dataTransfer.types].includes('Files')) { e.preventDefault(); setDropTarget(true); } }}
     onDragLeave=${() => setDropTarget(false)} onDrop=${onDrop}>
-    <div class="reorder-handle" title=${t('Gedrückt halten und ziehen, um die Reihenfolge zu ändern – nach rechts ziehen ordnet unter, nach links löst heraus')}
+    <div class="reorder-handle" title=${t('Gedrückt halten und ziehen, um die Reihenfolge zu ändern – weiter nach rechts ordnet tiefer unter, nach links löst heraus')}
       aria-label=${t('Eintrag verschieben')} onPointerDown=${onHandleDown}></div>
     <div class="analysis-head">
       <button class=${'disclosure' + (entry.isExpanded ? ' open' : '')} title=${entry.isExpanded ? t('Einklappen') : t('Aufklappen')}
@@ -479,12 +530,28 @@ function AnalysisCard({ entry, onUpdate, onDelete, onDuplicate, onMove, canUp, c
       <button class="icon-button red" title=${t('Eintrag entfernen (Strg+Z macht es rückgängig)')} onClick=${onDelete}><${Icon} name="trash" /></button>
     </div>
     ${entry.isExpanded
-      ? html`<div class="analysis-fields">${fields.filter(f => f.kind !== 'multiline').map(f => html`<${FieldCell} key=${f.key} field=${f} value=${entry.values[f.key] || ''} onChange=${v => setValue(f.key, v)} />`)}</div>
-        ${fields.filter(f => f.kind === 'multiline').map(f => html`<div class="analysis-multiline" key=${f.key}>
+      ? html`<div class="analysis-fields">${mainFields.filter(f => f.kind !== 'multiline').map(renderField)}</div>
+        ${mainFields.filter(f => f.kind === 'multiline').map(f => html`<div class="analysis-multiline" key=${f.key}>
           <span class="caption secondary">${f.label}</span>
           <${AutoTextArea} value=${entry.values[f.key] || ''} onInput=${v => setValue(f.key, v)} />
         </div>`)}
+        ${detailFields.length > 0 && html`<div class="details-disclosure">
+          <button type="button" class="full-row-disclosure" onClick=${() => setShowDetails(o => !o)}>
+            <span class=${'disclosure' + (showDetails || hasDetailValues ? ' open' : '')}><${Icon} name="chevron.right" /></span>
+            <span>${t('Weitere Angaben')}</span>
+            ${hasDetailValues && !showDetails && html`<span class="caption secondary">· ${t('ausgefüllt')}</span>`}
+          </button>
+          ${(showDetails || hasDetailValues) && html`
+            <div class="analysis-fields">${detailFields.filter(f => f.kind !== 'multiline').map(renderField)}</div>
+            ${detailFields.filter(f => f.kind === 'multiline').map(f => html`<div class="analysis-multiline" key=${f.key}>
+              <span class="caption secondary">${f.label}</span>
+              <${AutoTextArea} value=${entry.values[f.key] || ''} onInput=${v => setValue(f.key, v)} />
+            </div>`)}`}
+        </div>`}
+        ${hint && html`<div class="caption secondary analysis-hint">${hint}</div>`}
         ${results.length > 0 && html`<div class="analysis-results">${results.map(r => html`<span class=${'result-chip ' + group}><${Icon} name="function" />${r.label}: ${r.value}</span>`)}</div>`}
+        ${cvSVG && html`<div class="analysis-plot" dangerouslySetInnerHTML=${{ __html: cvSVG }}></div>`}
+        ${svSVG && html`<div class="analysis-plot" dangerouslySetInnerHTML=${{ __html: svSVG }}></div>`}
         <div class="analysis-files">
           ${entry.files.map(f => html`<${AnalysisFileRow} key=${f.id} file=${f} exists=${existing[f.filePath] !== false}
             onDescription=${v => onUpdate(e => ({ ...e, files: e.files.map(x => (x.id === f.id ? { ...x, description: v } : x)) }))}
@@ -492,7 +559,25 @@ function AnalysisCard({ entry, onUpdate, onDelete, onDuplicate, onMove, canUp, c
           <button class="link-button" title=${t('Spektrum, Rohdaten oder Ordner verknüpfen – oder Dateien auf die Karte ziehen')} onClick=${choose}>
             <${Icon} name="paperclip" />${entry.method === 'nmr' ? t('NMR-Daten verknüpfen') : t('Datei verknüpfen')}</button>
         </div>`
-      : html`<div class="callout secondary analysis-summary">${A().summary(entry)}</div>`}
+      : html`<div class="callout secondary analysis-summary" ref=${summaryRef} dangerouslySetInnerHTML=${{ __html: CJ.previewHTML(summaryText) }}></div>`}
+  </div>`;
+}
+
+function ConcentrationFieldCell({ field, value, unit, onChooseUnit, onChange }) {
+  const [editing, setEditing] = useState(null);
+  const shown = editing !== null ? editing : CJ.Units.display(value, unit, 'concentration');
+  const open = e => openMenuAt(e.currentTarget, CJ.Units.units('concentration').map(u => ({
+    label: u.symbol, icon: u.symbol === unit.symbol ? 'checkmark' : null, action: () => onChooseUnit(u.symbol),
+  })));
+  return html`<div class="field-cell">
+    <span class="caption secondary">${t('Konzentration c')}</span>
+    <div class="field-line">
+      <input class="field" value=${shown}
+        onFocus=${e => setEditing(e.target.value)}
+        onInput=${e => { setEditing(e.target.value); onChange(CJ.Units.toBase(e.target.value, unit, 'concentration')); }}
+        onBlur=${() => setEditing(null)} />
+      <span class="accessory wide"><button class="unit-menu" onClick=${open}>${unit.symbol}<${Icon} name="chevron.down" /></button></span>
+    </div>
   </div>`;
 }
 

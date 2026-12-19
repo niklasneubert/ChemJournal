@@ -1,9 +1,11 @@
 // Hauptansicht – entspricht ContentView.swift und den Menübefehlen aus MyApp.swift.
-import { html, render, CJ, api, t, useState, useEffect, refToDate, nowRef, uuid, newExperiment, newProject } from './lib.js';
+import { html, render, CJ, api, t, useState, useEffect, refToDate, nowRef, uuid, newExperiment, newProject, stored } from './lib.js';
 import { store, useStore } from './store.js';
-import { AlertHost, ContextMenuHost, ask, alertOK } from './ui.js';
+import { AlertHost, ContextMenuHost, Sheet, ask, alertOK } from './ui.js';
 import { CalculatorHost } from './calculator.js';
 import { Sidebar, DetailView, ProjectDetail, Settings } from './views.js';
+import { AIChatTab } from './aichat-view.js';
+import { Icon } from './icons.js';
 
 // Welche Textfelder seit dem Fokussieren bearbeitet wurden (für Strg+Z im Feld)
 const typedSinceFocus = new WeakSet();
@@ -30,8 +32,30 @@ function App() {
   useStore();
   const [selection, setSelection] = useState(null);   // { kind: 'project'|'experiment', id }
   const [showSettings, setShowSettings] = useState(false);
+  const [showBatchPDF, setShowBatchPDF] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [activeTab, setActiveTab] = useState('journal'); // 'journal' | 'nmr' | 'ai'
+  const [nmrState, setNmrState] = useState({ status: 'idle', url: null, error: null });
+  const [aiSettings, setAISettings] = useState({ aiAssistant: 'antigravity', allowShellForSharedFiles: false });
   const projects = store.projects;
+
+  useEffect(() => {
+    api.aiGetSettings().then(setAISettings);
+    const onAI = e => setAISettings(e.detail);
+    window.addEventListener('ai-settings-changed', onAI);
+    return () => window.removeEventListener('ai-settings-changed', onAI);
+  }, []);
+
+  const updateAISettings = async patch => { setAISettings(await api.aiSetSettings(patch)); };
+
+  const openNMRTab = async () => {
+    setActiveTab('nmr');
+    if (nmrState.status === 'ready' || nmrState.status === 'loading') return;
+    setNmrState({ status: 'loading', url: null, error: null });
+    const res = await api.nmrStart();
+    if (res && res.ok) setNmrState({ status: 'ready', url: res.url, error: null });
+    else setNmrState({ status: 'error', url: null, error: res?.error || t('Offline-NMR-Simulator konnte nicht gestartet werden.') });
+  };
 
   // MARK: Aktionen
   const selectedProjectIndex = () => {
@@ -113,9 +137,9 @@ function App() {
     duplicateExperiment(id) {
       const found = store.findExperiment(id);
       if (!found) return;
-      const e = found.experiment;
-      const copy = { ...e, id: uuid(), title: e.title + t(' (Kopie)'), createdAt: nowRef(), updatedAt: nowRef(),
-        stages: e.stages.map(s => ({ ...s, id: uuid(), createdAt: nowRef() })) };
+      const sel = {};
+      for (const f of CJ.DuplicationField.FIELDS) sel[f.key] = stored(CJ.DuplicationField.storageKey(f.key), f.defaultValue ? '1' : '0') === '1';
+      const copy = CJ.DuplicationField.applyDuplication(found.experiment, sel, { uuid, nowRef, copySuffix: t(' (Kopie)') });
       store.updateProject(found.project.id, p => ({ ...p, experiments: p.experiments.concat([copy]) }));
       setSelection({ kind: 'experiment', id: copy.id });
     },
@@ -161,6 +185,10 @@ function App() {
   // MARK: Menü & Ereignisse
   useEffect(() => {
     const off = [
+      api.on('open-tool', tool => {
+        if (tool === 'nmr') openNMRTab();
+        else if (tool === 'scifinder') api.openExternal('https://scifinder-n.cas.org');
+      }),
       api.on('menu', name => {
         if (name === 'newExperiment') actions.addExperiment();
         else if (name === 'newProject') actions.addProject();
@@ -196,17 +224,76 @@ function App() {
   }
   if (!detail) detail = html`<div class="empty-detail title2 secondary">${t('Wähle ein Projekt oder einen Ansatz aus, oder erstelle ein neues.')}</div>`;
 
-  return html`<div class="split">
-    <${Sidebar} selection=${selection} setSelection=${setSelection} actions=${actions} />
-    <div class="detail">
-      ${detail}
-      ${exporting && html`<div class="overlay"><div class="box"><span class="spinner"></span>${t('PDF wird generiert...')}</div></div>`}
+  return html`<div class="app-shell">
+    <header class="app-tabbar">
+      <button class=${'tab-btn' + (activeTab === 'journal' ? ' active' : '')} onClick=${() => setActiveTab('journal')}><${Icon} name="doc.text" /> ChemJournal</button>
+      <button class=${'tab-btn' + (activeTab === 'nmr' ? ' active' : '')} onClick=${openNMRTab}><${Icon} name="method.nmr" /> ${t('NMR-Simulation')}</button>
+      <button class="tab-btn" onClick=${() => api.openExternal('https://scifinder-n.cas.org')} title=${t('SciFinder im Browser öffnen')}><${Icon} name="globe" /> SciFinder</button>
+      <button class=${'tab-btn' + (activeTab === 'ai' ? ' active' : '')} onClick=${() => setActiveTab('ai')}><${Icon} name="sparkles" /> ${t('KI-Chat')}</button>
+      <span style="flex:1"></span>
+      <button class="btn batch-pdf-btn" onClick=${() => setShowBatchPDF(true)} title=${t('Mehrere Ansätze in gewünschter Reihenfolge als eine PDF exportieren')}>
+        <${Icon} name="square.and.arrow.up" /> ${t('PDF-Sammelexport')}
+      </button>
+    </header>
+    <div class="app-body">
+      ${activeTab === 'journal' && html`<div class="split">
+        <${Sidebar} selection=${selection} setSelection=${setSelection} actions=${actions} />
+        <div class="detail">
+          ${detail}
+          ${exporting && html`<div class="overlay"><div class="box"><span class="spinner"></span>${t('PDF wird generiert...')}</div></div>`}
+        </div>
+      </div>`}
+      ${activeTab === 'nmr' && html`<div class="nmr-tab">
+        ${nmrState.status === 'loading' && html`<div class="empty-detail"><span class="spinner"></span> ${t('Offline-NMR-Simulator wird gestartet …')}</div>`}
+        ${nmrState.status === 'error' && html`<div class="empty-detail nmr-error">
+          <h3>${t('Offline-NMR-Simulator konnte nicht gestartet werden')}</h3>
+          <p class="secondary">${nmrState.error}</p>
+          <button class="btn primary" onClick=${() => { setNmrState({ status: 'idle', url: null, error: null }); openNMRTab(); }}>${t('Erneut versuchen')}</button>
+        </div>`}
+        ${nmrState.status === 'ready' && nmrState.url && html`<iframe class="nmr-frame" src=${nmrState.url} title="NMR-Simulation"></iframe>`}
+      </div>`}
+      ${activeTab === 'ai' && html`<${AIChatTab} agentId=${aiSettings.aiAssistant || 'antigravity'} aiSettings=${aiSettings} onUpdateAISettings=${updateAISettings} />`}
     </div>
     ${showSettings && html`<${Settings} onClose=${() => setShowSettings(false)} />`}
+    ${showBatchPDF && html`<${BatchPDFModal} projects=${projects} onClose=${() => setShowBatchPDF(false)} onExport=${items => { setShowBatchPDF(false); runExport(items, '', true); }} />`}
     <${AlertHost} />
     <${ContextMenuHost} />
     <${CalculatorHost} />
   </div>`;
+}
+
+function BatchPDFModal({ projects, onClose, onExport }) {
+  const allItems = projects.flatMap(p => p.experiments.map(e => ({ id: e.id, project: p.title, experiment: e })));
+  const [order, setOrder] = useState([]);
+  const toggle = id => setOrder(prev => (prev.includes(id) ? prev.filter(x => x !== id) : prev.concat([id])));
+  const move = (id, delta) => setOrder(prev => {
+    const i = prev.indexOf(id), j = i + delta;
+    if (i < 0 || j < 0 || j >= prev.length) return prev;
+    const out = prev.slice(); [out[i], out[j]] = [out[j], out[i]]; return out;
+  });
+  const selectedItems = order.map(id => allItems.find(x => x.id === id)).filter(Boolean);
+  return html`<${Sheet} onClose=${onClose} width=${560} height=${460}>
+    <div class="title2" style="font-weight:700">${t('PDF-Sammelexport')}</div>
+    <div class="subheadline secondary">${t('Wähle Ansätze aus und lege die Reihenfolge für das gemeinsame PDF fest.')}</div>
+    <div class="batch-pdf-list">
+      ${allItems.map(item => {
+        const pos = order.indexOf(item.id);
+        return html`<div key=${item.id} class="batch-pdf-row">
+          <label style="flex:1;display:flex;gap:8px;align-items:center">
+            <input type="checkbox" checked=${pos >= 0} onChange=${() => toggle(item.id)} />
+            <span><b>${item.experiment.title || t('Ohne Titel')}</b> <span class="caption secondary">· ${item.project}</span></span>
+          </label>
+          ${pos >= 0 && html`<span class="caption secondary">#${pos + 1}</span>
+            <button class="icon-button" disabled=${pos === 0} onClick=${() => move(item.id, -1)}>↑</button>
+            <button class="icon-button" disabled=${pos === order.length - 1} onClick=${() => move(item.id, 1)}>↓</button>`}
+        </div>`;
+      })}
+    </div>
+    <div class="modal-actions">
+      <button class="btn" onClick=${onClose}>${t('Abbrechen')}</button>
+      <button class="btn primary" disabled=${!selectedItems.length} onClick=${() => onExport(selectedItems)}>${t('Als ein PDF exportieren ({0})', selectedItems.length)}</button>
+    </div>
+  <//>`;
 }
 
 store.load().then(() => render(html`<${App} />`, document.getElementById('app')));

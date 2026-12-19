@@ -7,6 +7,9 @@ const { DrawingStore, ReShikiBridge, findReShiki } = require('./drawing');
 const { MODES, pathsFor, samePaths, createDirectories, JournalPersistence, mergeDirectory } = require('./storage');
 const { CASDatabase } = require('./casdb');
 const { generatePDF } = require('./pdf');
+const { InventoryLookup, readInventoryFile } = require('./inventory');
+const { LocalNMRServer } = require('./nmr');
+const { AGENTS, findAgentExecutable, AIChatManager } = require('./aichat');
 const { PubChem } = require('../shared/pubchem');
 const { safeFileName } = require('../shared/smartformat');
 const { normalizeExperiment, normalizeProjects, isoNoMs } = require('./model');
@@ -29,7 +32,10 @@ if (process.platform === 'linux') app.setAppUserModelId?.('de.chemjournal.app');
 // MARK: Einstellungen ---------------------------------------------------------------------------------
 
 const settingsFile = () => path.join(app.getPath('userData'), 'einstellungen.json');
-let settings = { storageMode: 'local', syncFolder: null, theme: 'system', windowBounds: null, language: 'de', reshikiPath: null };
+let settings = {
+  storageMode: 'local', syncFolder: null, theme: 'system', windowBounds: null, language: 'de', reshikiPath: null,
+  aiAssistant: 'antigravity', aiModels: {}, allowShellForSharedFiles: false,
+};
 
 function loadSettings() {
   try { settings = { ...settings, ...JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) }; } catch (e) { /* Standard */ }
@@ -46,7 +52,7 @@ function saveSettings() {
 
 // MARK: Speicher ---------------------------------------------------------------------------------------
 
-let paths, persistence, casdb;
+let paths, persistence, casdb, inventoryLookup, nmrServer, aiChat;
 let mainWindow = null;
 let watchTimer = null;
 
@@ -54,6 +60,25 @@ function setupStorage() {
   paths = pathsFor(app, settings.storageMode, settings.syncFolder);
   persistence = new JournalPersistence(paths);
   casdb = new CASDatabase(paths.casDatabaseFile, () => send('casdb:changed', casdb.list()));
+  inventoryLookup = new InventoryLookup();
+  if (!nmrServer) nmrServer = new LocalNMRServer(app);
+  if (!aiChat) {
+    aiChat = new AIChatManager(app, {
+      getProjects: () => { const loaded = persistence.load(); return loaded.projects || []; },
+      casdb,
+      inventoryLookup,
+      nmrServer,
+      exportPDF: async (html, footer, name) => {
+        const data = await generatePDF(html, footer);
+        const r = await dialog.showSaveDialog(mainWindow, { defaultPath: path.join(app.getPath('documents'), name), filters: [{ name: 'PDF', extensions: ['pdf'] }] });
+        if (!r.canceled && r.filePath) { fs.writeFileSync(r.filePath, data); return { ok: true }; }
+        return { ok: false };
+      },
+      openTool: tool => send('open-tool', tool),
+    });
+  } else {
+    aiChat.casdb = casdb;
+  }
 }
 
 function send(channel, ...args) {
@@ -291,6 +316,73 @@ function registerIPC() {
   });
 
   ipcMain.handle('window:setSnapWidths', (_e, widths) => { snapWidths = widths.filter(w => w >= 500); });
+  // Projekt-Lagerliste
+  ipcMain.handle('inventory:chooseFile', async () => {
+    const r = await dialog.showOpenDialog(mainWindow, {
+      title: t('Lagerliste wählen'),
+      filters: [{ name: 'Tabellen', extensions: ['xlsx', 'csv', 'tsv'] }],
+      properties: ['openFile'],
+    });
+    return r.canceled ? null : r.filePaths[0];
+  });
+  ipcMain.handle('inventory:read', (_e, filePath, sheet) => {
+    try { return { ok: true, table: readInventoryFile(filePath, sheet) }; }
+    catch (err) { return { ok: false, error: err.message }; }
+  });
+  ipcMain.handle('inventory:lookup', (_e, cas, link) => {
+    try { return inventoryLookup.locations(cas, link); }
+    catch (_) { return []; }
+  });
+  // Offline-NMR-Simulator
+  ipcMain.handle('nmr:start', async () => {
+    try { return { ok: true, url: await nmrServer.ensureStarted() }; }
+    catch (err) { return { ok: false, error: err.message }; }
+  });
+  ipcMain.handle('nmr:stop', () => { nmrServer.stop(); return { ok: true }; });
+  // KI-Chat
+  ipcMain.handle('aichat:agents', () => Object.values(AGENTS).map(a => ({ ...a, installed: !!findAgentExecutable(a.id) })));
+  ipcMain.handle('aichat:getSettings', () => ({
+    aiAssistant: settings.aiAssistant || 'antigravity',
+    aiModels: settings.aiModels || {},
+    allowShellForSharedFiles: settings.allowShellForSharedFiles === true,
+  }));
+  ipcMain.handle('aichat:setSettings', (_e, patch = {}) => {
+    if (typeof patch.aiAssistant === 'string') settings.aiAssistant = patch.aiAssistant;
+    if (patch.aiModels && typeof patch.aiModels === 'object') settings.aiModels = { ...settings.aiModels, ...patch.aiModels };
+    if (typeof patch.allowShellForSharedFiles === 'boolean') settings.allowShellForSharedFiles = patch.allowShellForSharedFiles;
+    saveSettings();
+    return {
+      aiAssistant: settings.aiAssistant,
+      aiModels: settings.aiModels,
+      allowShellForSharedFiles: settings.allowShellForSharedFiles,
+    };
+  });
+  ipcMain.handle('aichat:listConversations', (_e, agentId) => aiChat.listConversations(agentId));
+  ipcMain.handle('aichat:saveConversations', (_e, agentId, idx) => aiChat.saveConversations(agentId, idx));
+  ipcMain.handle('aichat:loadChat', (_e, agentId, id) => aiChat.loadChat(agentId, id));
+  ipcMain.handle('aichat:saveChat', (_e, agentId, id, data) => { aiChat.saveChat(agentId, id, data); return true; });
+  ipcMain.handle('aichat:editSources', (_e, agentId) => {
+    try {
+      const file = aiChat.createSourcesFileIfNeeded(agentId);
+      shell.openPath(file);
+      return { ok: true, file };
+    } catch (err) { return { ok: false, error: err.message }; }
+  });
+  ipcMain.handle('aichat:send', (_e, payload) => {
+    aiChat.sendTurn({
+      ...payload,
+      model: (settings.aiModels && settings.aiModels[payload.agentId]) || '',
+      allowShellForSharedFiles: settings.allowShellForSharedFiles === true,
+    }, event => send('aichat:event', { conversationId: payload.conversationId, ...event }));
+    return { ok: true };
+  });
+  ipcMain.handle('aichat:stop', (_e, conversationId) => { aiChat.stop(conversationId); return true; });
+  ipcMain.handle('aichat:resolveImage', (_e, agentId, target) => aiChat.resolveImageDataURI(agentId, target));
+  ipcMain.handle('aichat:openImage', (_e, agentId, target) => {
+    const valid = aiChat.validateOpenFile(agentId, target);
+    if (valid) shell.openPath(valid);
+    return !!valid;
+  });
   ipcMain.handle('theme:get', () => settings.theme);
   ipcMain.handle('theme:set', (_e, theme) => { settings.theme = theme; applyTheme(); saveSettings(); buildMenu(); });
   ipcMain.handle('lang:get', () => settings.language);
@@ -458,5 +550,5 @@ if (!gotLock) {
     if (file) mainWindow.webContents.once('did-finish-load', () => { const exp = readExperimentFile(file); if (exp) send('open-file', exp); });
   });
 
-  app.on('window-all-closed', () => app.quit());
+  app.on('window-all-closed', () => { if (nmrServer) nmrServer.stop(); app.quit(); });
 }

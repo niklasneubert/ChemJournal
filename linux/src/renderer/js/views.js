@@ -208,6 +208,13 @@ function TagBar({ experiment }) {
     ${(experiment.tags || []).map(tag => html`<${TagChip} key=${tag} name=${tag} onRemove=${() => remove(tag)} onContextMenu=${e => openContextMenu(e, [
       { label: t('Nur Ansätze mit diesem Tag zeigen'), icon: 'line.3.horizontal.decrease.circle', action: () => window.dispatchEvent(new CustomEvent('filter-by-tag', { detail: tag })) },
       'separator',
+      { header: t('Farbe ändern') },
+      ...['blue', 'green', 'orange', 'purple', 'pink', 'teal', 'indigo', 'red', 'gold', 'coral', 'slate', 'forest'].map(c => ({
+        label: c, icon: CJ.Tags.color(tag) === c ? 'checkmark' : null,
+        action: () => { CJ.Tags.setColor(tag, c); store.setProjects(store.projects.slice()); },
+      })),
+      { label: t('Standardfarbe'), action: () => { CJ.Tags.setColor(tag, null); store.setProjects(store.projects.slice()); } },
+      'separator',
       { label: t('Umbenennen …'), icon: 'pencil', action: () => renameTag(tag) },
       { label: t('Von diesem Ansatz entfernen'), icon: 'xmark', action: () => remove(tag) },
       { label: t('Überall löschen …'), icon: 'trash', destructive: true, action: () => deleteTagEverywhere(tag) },
@@ -265,12 +272,95 @@ export function DetailView({ project, experiment }) {
 }
 
 export function ProjectDetail({ project, onAddExperiment }) {
+  const [table, setTable] = useState(null);
+  const [filePath, setFilePath] = useState(project.inventory?.file || '');
+  const [sheet, setSheet] = useState(project.inventory?.sheet || '');
+  const [headerRow, setHeaderRow] = useState(project.inventory?.headerRow || 1);
+  const [casCol, setCasCol] = useState(project.inventory?.cas?.index ?? -1);
+  const [locCol, setLocCol] = useState(project.inventory?.location?.index ?? -1);
+  const [invError, setInvError] = useState('');
   useEffect(() => { api.setSnapWidths([1024]); }, []);
+  useEffect(() => {
+    setFilePath(project.inventory?.file || '');
+    setSheet(project.inventory?.sheet || '');
+    setHeaderRow(project.inventory?.headerRow || 1);
+    setCasCol(project.inventory?.cas?.index ?? -1);
+    setLocCol(project.inventory?.location?.index ?? -1);
+    setTable(null);
+    setInvError('');
+  }, [project.id]);
+
+  const chooseInventory = async () => {
+    const file = await api.inventoryChooseFile();
+    if (!file) return;
+    const res = await api.inventoryRead(file);
+    if (!res.ok) { setInvError(res.error); return; }
+    setInvError('');
+    setFilePath(file);
+    setSheet(res.table.sheet);
+    setTable(res.table);
+    setHeaderRow(res.table.rows[0]?.number || 1);
+    const hdr = res.table.rows[0]?.cells || {};
+    const entries = Object.entries(hdr);
+    const guessCas = entries.find(([, n]) => /cas/i.test(n));
+    const guessLoc = entries.find(([, n]) => /lager|ort|location|position|regal|schrank|shelf/i.test(n));
+    setCasCol(guessCas ? Number(guessCas[0]) : -1);
+    setLocCol(guessLoc ? Number(guessLoc[0]) : -1);
+  };
+  const changeSheet = async name => {
+    const res = await api.inventoryRead(filePath, name);
+    if (!res.ok) { setInvError(res.error); return; }
+    setSheet(name);
+    setTable(res.table);
+  };
+  const saveInventory = () => {
+    const row = table?.rows.find(r => r.number === Number(headerRow));
+    if (!row || casCol < 0 || locCol < 0 || casCol === locCol) { setInvError(t('Bitte gültige CAS- und Lagerspalte wählen.')); return; }
+    const link = {
+      file: filePath,
+      sheet,
+      headerRow: Number(headerRow),
+      cas: { index: casCol, name: row.cells[casCol] || '' },
+      location: { index: locCol, name: row.cells[locCol] || '' },
+    };
+    store.updateProject(project.id, p => ({ ...p, inventory: link }));
+    setInvError('');
+    setTable(null);
+  };
+  const clearInventory = () => {
+    store.updateProject(project.id, p => { const out = { ...p }; delete out.inventory; return out; });
+    setFilePath(''); setTable(null); setInvError('');
+  };
+  const headerCells = table?.rows.find(r => r.number === Number(headerRow))?.cells || {};
+
   return html`<div class="project-detail">
     <span class="big-folder"><${Icon} name="folder.fill" /></span>
     <input class="plain-field" placeholder=${t('Projektname')} value=${project.title} onInput=${e => store.updateProject(project.id, p => ({ ...p, title: e.target.value }))} />
     <div class="title2 secondary">${t('{0} Ansätze in diesem Projekt', project.experiments.length)}</div>
     <button class="primary-big" onClick=${onAddExperiment}><${Icon} name="plus.circle.fill" />${t('Neuen Ansatz erstellen')}</button>
+    <div class="inventory-card">
+      <div class="section-head"><span class="headline"><${Icon} name="archivebox" /> ${t('Lagerliste (XLSX / CSV / TSV)')}</span><span style="flex:1"></span>
+        <button class="btn" onClick=${chooseInventory}>${project.inventory ? t('Ändern …') : t('Verknüpfen …')}</button>
+        ${project.inventory && html`<button class="btn" onClick=${clearInventory}>${t('Entfernen')}</button>`}
+      </div>
+      ${project.inventory && !table && html`<div class="caption secondary">
+        ${project.inventory.file.split(/[\\/]/).pop()} · ${project.inventory.sheet} · CAS: <b>${project.inventory.cas.name}</b> · ${t('Lager')}: <b>${project.inventory.location.name}</b>
+      </div>`}
+      ${table && html`<div class="inventory-mapper">
+        ${table.sheets.length > 1 && html`<label>${t('Blatt')} <select class="field" value=${sheet} onChange=${e => changeSheet(e.target.value)}>${table.sheets.map(s => html`<option value=${s}>${s}</option>`)}</select></label>`}
+        <label>${t('Kopfzeile')} <input class="field" type="number" min="1" value=${headerRow} onInput=${e => setHeaderRow(Number(e.target.value) || 1)} /></label>
+        <label>CAS <select class="field" value=${casCol} onChange=${e => setCasCol(Number(e.target.value))}>
+          <option value="-1">${t('Wählen …')}</option>
+          ${Object.entries(headerCells).map(([idx, name]) => html`<option value=${idx}>${name}</option>`)}
+        </select></label>
+        <label>${t('Lager')} <select class="field" value=${locCol} onChange=${e => setLocCol(Number(e.target.value))}>
+          <option value="-1">${t('Wählen …')}</option>
+          ${Object.entries(headerCells).map(([idx, name]) => html`<option value=${idx}>${name}</option>`)}
+        </select></label>
+        <button class="btn primary" onClick=${saveInventory}>${t('Zuordnung speichern')}</button>
+      </div>`}
+      ${invError && html`<div class="caption red">${invError}</div>`}
+    </div>
   </div>`;
 }
 
@@ -402,6 +492,20 @@ function GeneralSettings() {
   const choose = async l => { setLanguage(l); await api.setLanguage(l); setStored(l); };
   const [separator, setSeparator] = useState(storedSetting(CJ.Calculator.SEPARATOR_KEY, '.'));
   const chooseSeparator = v => { setSeparator(v); remember(CJ.Calculator.SEPARATOR_KEY, v); window.dispatchEvent(new Event(SEPARATOR_EVENT)); };
+  const [aiSettings, setAISettings] = useState({ aiAssistant: 'antigravity', allowShellForSharedFiles: false });
+  const [dupOpen, setDupOpen] = useState(false);
+  const [dupSel, setDupSel] = useState(() => {
+    const out = {};
+    for (const f of CJ.DuplicationField.FIELDS) out[f.key] = storedSetting(CJ.DuplicationField.storageKey(f.key), f.defaultValue ? '1' : '0') === '1';
+    return out;
+  });
+  useEffect(() => { api.aiGetSettings().then(setAISettings); }, []);
+  const updateAI = async patch => { const next = await api.aiSetSettings(patch); setAISettings(next); window.dispatchEvent(new CustomEvent('ai-settings-changed', { detail: next })); };
+  const toggleDup = key => {
+    const val = !dupSel[key];
+    setDupSel(s => ({ ...s, [key]: val }));
+    remember(CJ.DuplicationField.storageKey(key), val ? '1' : '0');
+  };
   return html`<div class="modal-body" style="flex:1">
     <div class="form-section">
       <div class="form-row"><span class="label">${t('Sprache')}</span>
@@ -431,6 +535,26 @@ function GeneralSettings() {
             onClick=${async () => { await api.reshikiResetPath(); setReshiki(await api.reshikiStatus()); }}>${t('Automatisch')}</button>`}
         </span></div>
       <div class="caption secondary">${t('Reaktionsgleichungen zeichnest du mit ReShiki (kostenlos und quelloffen, reshiki.com): „In ReShiki zeichnen“, dann in ReShiki Strg+S – das Bild wird übernommen. Gespeicherte Zeichnungen lassen sich 7 Tage lang mit „In ReShiki bearbeiten“ wieder öffnen.')}</div>
+    </div>
+    <div class="headline">${t('KI-Assistent & Werkzeuge')}</div>
+    <div class="form-section">
+      <div class="form-row"><span class="label">${t('KI-Assistent')}</span>
+        <select class="field" style="width:200px" value=${aiSettings.aiAssistant} onChange=${e => updateAI({ aiAssistant: e.target.value })}>
+          <option value="antigravity">Antigravity</option>
+          <option value="claudeCode">Claude Code</option>
+          <option value="codex">Codex</option>
+        </select></div>
+      <div class="caption secondary">${t('NMR-Simulation (offline), SciFinder und der KI-Chat haben eigene Schaltflächen in der oberen Leiste.')}</div>
+    </div>
+    <div class="headline">${t('Ansatz duplizieren')}</div>
+    <div class="form-section">
+      <button type="button" class="full-row-disclosure" onClick=${() => setDupOpen(o => !o)}>
+        <span class=${'disclosure' + (dupOpen ? ' open' : '')}><${Icon} name="chevron.right" /></span>
+        <span>${t('Felder für die Kopie auswählen')}</span>
+      </button>
+      ${dupOpen && html`<div class="dup-grid">
+        ${CJ.DuplicationField.FIELDS.map(f => html`<label key=${f.key}><input type="checkbox" checked=${dupSel[f.key]} onChange=${() => toggleDup(f.key)} /> ${t(f.label)}</label>`)}
+      </div>`}
     </div>
   </div>`;
 }

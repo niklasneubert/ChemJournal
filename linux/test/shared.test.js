@@ -110,7 +110,7 @@ test('Speichern im Mac-Format, Versionen und Backup', () => {
   assert.ok(p.save(loaded.projects, true));
   assert.strictEqual(JSON.parse(fs.readFileSync(paths.journalFile, 'utf8'))[0].experiments[0].title, 'Geändert');
   assert.ok(fs.existsSync(path.join(dir, 'ChemJournalData.bak.json')));
-  assert.strictEqual(p.history.backups().length, 1);
+  assert.strictEqual(p.history.backups().length, 2); // 1 Tagesbackup + 1 rollierende Monatssicherung (seit 1.4.0)
   const versions = p.history.versions('A1B2C3D4-0000-0000-0000-000000000002');
   assert.ok(versions.length >= 1);
   const snap = p.history.loadSnapshot(versions[0]);

@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'self' blob: data:">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'self' blob: data: http://127.0.0.1:*; frame-src http://127.0.0.1:*">
   <title>ChemJournal</title>
   <link rel="stylesheet" href="styles.css">
   <!-- Gemeinsame Module (auch in den Tests und im Hintergrundprozess genutzt) -->
@@ -10,12 +10,16 @@
   <script src="../shared/numberformat.js"></script>
   <script src="../shared/casnumber.js"></script>
   <script src="../shared/units.js"></script>
+  <script src="../shared/duplication.js"></script>
+  <script src="../shared/cv.js"></script>
+  <script src="../shared/sternvolmer.js"></script>
   <script src="../shared/tags.js"></script>
   <script src="../shared/calculator.js"></script>
   <script src="../shared/analysis.js"></script>
   <script src="../shared/smartformat.js"></script>
   <script src="../shared/search.js"></script>
   <script src="../shared/pdfhtml.js"></script>
+  <script src="../shared/chatmarkdown.js"></script>
   <script src="../shared/smartextract/lexicon.js"></script>
   <script src="../shared/smartextract/normalizer.js"></script>
   <script src="../shared/smartextract/chemfeatures.js"></script>
