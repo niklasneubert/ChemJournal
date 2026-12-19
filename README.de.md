@@ -51,7 +51,7 @@ Jeder Ansatz folgt der Struktur **Projekt → Ansatz → Stufe** – mit Tags, S
 | | |
 |---|---|
 | ![Ansatzgrößen-Tabelle mit Lagerort, CAS-Nummern und LaTeX-Vorgehen](docs/screenshots/tables.png) | ![Ausbeute, Extraktion, Säulenchromatographie und verschachtelte DC](docs/screenshots/analysis.png) |
-| ![NMR-Karte mit verknüpftem PDF-Bericht, HRMS mit Δ ppm und Schmelzpunkt](docs/screenshots/nmr-card.png) | ![Interaktiver CV-Plot mit ΔEp, Peakmittelpotential und |ipa/ipc|](docs/screenshots/plots-cv.png) |
+| ![NMR-Karte mit verknüpftem PDF-Bericht, HRMS mit Δ ppm und Schmelzpunkt](docs/screenshots/nmr-card.png) | ![Interaktiver CV-Plot mit ΔEp, Peakmittelpotential und ipa/ipc-Verhältnis](docs/screenshots/plots-cv.png) |
 
 ---
 

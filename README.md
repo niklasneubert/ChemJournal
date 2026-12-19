@@ -51,7 +51,7 @@ Every experiment is structured as **Project → Experiment → Stage**, with tag
 | | |
 |---|---|
 | ![Reagent table with storage location, CAS numbers and LaTeX procedure](docs/screenshots/tables.png) | ![Product yield, liquid-liquid extraction, column chromatography and nested TLC](docs/screenshots/analysis.png) |
-| ![NMR card with linked PDF report, HRMS with Δ ppm and melting point](docs/screenshots/nmr-card.png) | ![Interactive cyclic voltammetry plot with ΔEp, peak midpoint and |ipa/ipc|](docs/screenshots/plots-cv.png) |
+| ![NMR card with linked PDF report, HRMS with Δ ppm and melting point](docs/screenshots/nmr-card.png) | ![Interactive cyclic voltammetry plot with ΔEp, peak midpoint and ipa/ipc ratio](docs/screenshots/plots-cv.png) |
 
 ---
 
