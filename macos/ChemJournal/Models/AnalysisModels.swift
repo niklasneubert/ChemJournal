@@ -43,11 +43,11 @@ nonisolated struct AnalysisField: Identifiable, Sendable {
 }
 
 nonisolated enum AnalysisMethod: String, CaseIterable, Sendable {
-    case nmr, ir, uvVis, sternVolmer, ms, gcms, lcms, epr, xrd, column, tlc, gc, recrystallization, distillation, meltingPoint, opticalRotation, other, extraction, hplc, cv
+    case nmr, ir, uvVis, fluorescence, sternVolmer, ms, gcms, lcms, epr, xrd, column, tlc, gc, recrystallization, distillation, meltingPoint, opticalRotation, other, extraction, hplc, cv
 
     var group: AnalysisGroup {
         switch self {
-        case .nmr, .ir, .uvVis, .sternVolmer, .ms, .gcms, .lcms, .epr, .xrd: .spectroscopy
+        case .nmr, .ir, .uvVis, .fluorescence, .sternVolmer, .ms, .gcms, .lcms, .epr, .xrd: .spectroscopy
         case .column, .recrystallization, .distillation, .extraction: .purification
         case .tlc, .gc, .hplc, .cv: .spectroscopy
         case .meltingPoint, .opticalRotation, .other: .other
@@ -61,6 +61,7 @@ nonisolated enum AnalysisMethod: String, CaseIterable, Sendable {
         case .hplc: "HPLC / UHPLC"
         case .nmr: String(localized: "NMR-Spektroskopie")
         case .ir: String(localized: "IR-Spektroskopie")
+        case .fluorescence: String(localized: "Fluoreszenzspektrum")
         case .uvVis: String(localized: "UV/Vis-Spektroskopie")
         case .sternVolmer: String(localized: "Stern-Volmer-Analyse")
         case .ms: String(localized: "Massenspektrometrie")
@@ -100,7 +101,8 @@ nonisolated enum AnalysisMethod: String, CaseIterable, Sendable {
 
     /// Symbol der Methode. Namen mit „method.“ sind eigene Zeichnungen in Assets.xcassets (Säule mit Banden,
     /// DC-Platte, Chromatogramm, Kristalle, Destille, NMR-Multipletts, IR-Banden, UV/Vis-Absorptionsbanden,
-    /// Stern-Volmer-Gerade, MS-Strichspektrum, EPR-Ableitungssignal, Bragg-Reflexion, [α] im Drehpfeil); die übrigen sind SF Symbols.
+    /// Fluoreszenzspektrum mit Stokes-Shift, Stern-Volmer-Gerade, MS-Strichspektrum, EPR-Ableitungssignal,
+    /// Bragg-Reflexion, [α] im Drehpfeil); die übrigen sind SF Symbols.
     var symbol: String {
         switch self {
         case .extraction: "drop"
@@ -108,6 +110,7 @@ nonisolated enum AnalysisMethod: String, CaseIterable, Sendable {
         case .cv: "method.cv"
         case .nmr: "method.nmr"
         case .ir: "method.ir"
+        case .fluorescence: "method.fluorescence"
         case .uvVis: "method.uvVis"
         case .sternVolmer: "method.sternVolmer"
         case .ms: "method.ms"
@@ -157,7 +160,7 @@ nonisolated enum AnalysisMethod: String, CaseIterable, Sendable {
     private var originalFields: [AnalysisField] {
         let notes = AnalysisField(key: "notes", label: String(localized: "Bemerkungen"), kind: .multiline)
         switch self {
-        case .extraction, .hplc, .cv: return []
+        case .extraction, .hplc, .cv, .fluorescence: return []
         case .nmr:
             return [
                 // Mehrere Kerne, wenn eine verknüpfte Datei mehrere Spektren enthält
@@ -304,11 +307,12 @@ nonisolated enum AnalysisMethod: String, CaseIterable, Sendable {
         case .column:
             return [
                 AnalysisField(key: "stationaryPhase", label: String(localized: "Stationäre Phase"),
-                              kind: .choice([String(localized: "Kieselgel 60 (40–63 µm)"), String(localized: "Kieselgel 60 (63–200 µm)"),
+                              kind: .choice([String(localized: "Kieselgel 60 (0,025–0,040 mm)"), String(localized: "Kieselgel 60 (0,040–0,060 mm)"),
                                              String(localized: "Al₂O₃ neutral"), String(localized: "Al₂O₃ basisch"), String(localized: "Al₂O₃ sauer"),
                                              "C18 (Reversed Phase)", "Florisil"])),
                 AnalysisField(key: "eluent", label: String(localized: "Eluent"), kind: .text),
                 AnalysisField(key: "diameter", label: String(localized: "Säulendurchmesser"), kind: .number(unit: "cm")),
+                AnalysisField(key: "columnWeight", label: String(localized: "Säulengewicht"), kind: .number(unit: "g")),
                 AnalysisField(key: "height", label: String(localized: "Füllhöhe"), kind: .number(unit: "cm")),
                 AnalysisField(key: "crudeMass", label: String(localized: "Rohprodukt"), kind: .number(unit: "mg")),
                 AnalysisField(key: "isolatedMass", label: String(localized: "Isoliert"), kind: .number(unit: "mg")),
@@ -393,6 +397,7 @@ nonisolated enum AnalysisMethod: String, CaseIterable, Sendable {
         switch self {
         case .nmr: ["solvent", "sampleMass", "temperature"]
         case .ir: ["technique"]
+        case .fluorescence: ["solvent", "excitation", "scanRange", "blank"]
         case .uvVis: ["solvent", "concentration", "pathLength"]
         case .sternVolmer: ["fluorophore", "fluorophoreConc", "quencherUnit", "solvent", "excitation", "emission", "observable",
                             "degassing", "temperature", "tau0"]
@@ -725,7 +730,10 @@ nonisolated struct AnalysisEntry: Identifiable, Hashable, Codable, Sendable {
     // MARK: Zusammenfassung (eingeklappte Karte, PDF)
 
     /// Eine Zeile wie in einer Experimentalbeschreibung: "¹H-NMR (400 MHz, CDCl₃, 12 mg): δ = 7.26 (d, 2H)".
-    var summary: String {
+    var summary: String { summary(uvVisConcentrationUnit: QuantityKind.concentration.baseUnit) }
+
+    /// Wie `summary`, stellt aber die UV/Vis-Konzentration (gespeichert in mol/L) in der gewählten Anzeigeeinheit dar.
+    func summary(uvVisConcentrationUnit: DisplayUnit) -> String {
         func join(_ parts: [String]) -> String { parts.filter { !$0.isEmpty }.joined(separator: ", ") }
         func paren(_ parts: [String]) -> String { let j = join(parts); return j.isEmpty ? "" : " (\(j))" }
         func with(_ key: String, _ unit: String) -> String { let v = value(key); return v.isEmpty ? "" : "\(v) \(unit)" }
@@ -742,7 +750,9 @@ nonisolated struct AnalysisEntry: Identifiable, Hashable, Codable, Sendable {
             if !data.isEmpty { line += ": " + (data.hasPrefix("ṽ") ? data : "ṽ = " + data) + (data.contains("cm") ? "" : " cm⁻¹") }
         case .uvVis:
             let c = value("concentration")
-            line = "UV/Vis" + paren([value("solvent"), c.isEmpty ? "" : "c = \(c) mol/L", with("pathLength", "cm")])
+            let cDisplay = c.isEmpty ? "" : QuantityConversion.display(c, in: uvVisConcentrationUnit, kind: .concentration)
+            let cText = cDisplay.isEmpty ? "" : "c = \(cDisplay) \(uvVisConcentrationUnit.symbol)"
+            line = "UV/Vis" + paren([value("solvent"), cText, with("pathLength", "cm")])
             var parts: [String] = []
             if !value("lambdaMax").isEmpty {
                 let eps = results.first.map { " (\($0.value))" } ?? ""

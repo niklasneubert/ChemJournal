@@ -73,8 +73,8 @@ struct WebApp: Identifiable, Hashable {
 
     var image: Image { symbol.hasPrefix("method.") ? Image(symbol) : Image(systemName: symbol) }
 
-    static let nmrPredictor = WebApp(id: "nmrdb", title: String(localized: "NMR-Simulation"), subtitle: "nmrdb.org",
-                                     url: URL(string: "https://www.nmrdb.org/new_predictor/index.shtml?v=v2.173.0")!, symbol: "method.nmr")
+    static let nmrPredictor = WebApp(id: "nmrdb", title: String(localized: "NMR-Simulation"), subtitle: String(localized: "Lokal (Offline-QM)"),
+                                     url: URL(string: "http://127.0.0.1")!, symbol: "method.nmr")
     static let sciFinder = WebApp(id: "scifinder", title: "SciFinder", subtitle: "scifinder-n.cas.org",
                                   url: URL(string: "https://scifinder-n.cas.org")!, symbol: "text.magnifyingglass")
 
@@ -164,7 +164,40 @@ final class WebAppController {
                 return
             }
         }
+        if app.id == "nmrdb" {
+            openLocalNMR(app, from: anchor)
+            return
+        }
         openTab(app, from: anchor)
+    }
+
+    private func openLocalNMR(_ app: WebApp, from anchor: NSWindow?) {
+        if let existing = windows[app.id] as? WebAppWindow, existing.isVisible {
+            existing.makeKeyAndOrderFront(nil)
+            if existing.model.webView.url == nil {
+                loadLocalNMR(into: existing.model)
+            }
+            return
+        }
+        let model = WebAppModel(app: app)
+        let window = WebAppWindow(model: model)
+        windows[app.id] = window
+        window.onClose = { [weak self] in self?.windows[app.id] = nil }
+        attachAsTab(window, to: anchor)
+        loadLocalNMR(into: model)
+    }
+
+    private func loadLocalNMR(into model: WebAppModel) {
+        model.notice = (String(localized: "Lokaler QM-NMR-Server wird gestartet …"), nil)
+        Task { @MainActor in
+            do {
+                let url = try await LocalNMRServer.shared.ensureStarted()
+                model.notice = nil
+                model.webView.load(URLRequest(url: url))
+            } catch {
+                model.notice = (error.localizedDescription, nil)
+            }
+        }
     }
 
     /// Webseite des KI-Assistenten als Tab (auch aus dem Chat heraus).

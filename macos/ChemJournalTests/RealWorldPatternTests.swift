@@ -101,7 +101,7 @@ struct RealWorldPatternTests {
                 == [["diol 7", "", "0.005", "", "2"], ["MeOH", "", "", "10", ""]])
     }
 
-    @Test("Verklebte Einheit, Mengen vor dem Namen")
+    @Test("Glued Laue-Stil: verklebte Einheit, Mengen vor dem Namen")
     func gluedThesisStyle() {
         #expect(rows("Zu der Reaktionsmischung wurden 36.0mLBr2 (112 g, 702 mmol, 2.00 eq.)bei0°CtropfenweiseübereinenZeitraumvon1 h addiert.")
                 == [["Br2", "2", "0.702", "36", "112"]])

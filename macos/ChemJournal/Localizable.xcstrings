@@ -1,6 +1,56 @@
 {
   "sourceLanguage": "de",
   "strings": {
+    "Fluoreszenzspektrum": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fluorescence spectrum"
+          }
+        }
+      }
+    },
+    "Emissionsmaximum λem,max": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Emission maximum λem,max"
+          }
+        }
+      }
+    },
+    "Emissionsbereich (nm)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Emission range (nm)"
+          }
+        }
+      }
+    },
+    "Fluoreszenzintensität (a.u.)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fluorescence intensity (a.u.)"
+          }
+        }
+      }
+    },
+    "Freigaben bearbeiten …": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit shared files and folders…"
+          }
+        }
+      }
+    },
     "Cyclovoltammetrie (CV)": {
       "localizations": {
         "en": {
@@ -1681,6 +1731,16 @@
         }
       }
     },
+    "Klicken, um die Einheit der Konzentration zu wechseln": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click to change the concentration unit"
+          }
+        }
+      }
+    },
     "Klicken, um die Einheit der Spalte zu wechseln": {
       "localizations": {
         "en": {
@@ -2811,22 +2871,22 @@
         }
       }
     },
-    "Kieselgel 60 (40–63 µm)": {
+    "Kieselgel 60 (0,025–0,040 mm)": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Silica gel 60 (40–63 µm)"
+            "value": "Silica gel 60 (0.025–0.040 mm)"
           }
         }
       }
     },
-    "Kieselgel 60 (63–200 µm)": {
+    "Kieselgel 60 (0,040–0,060 mm)": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Silica gel 60 (63–200 µm)"
+            "value": "Silica gel 60 (0.040–0.060 mm)"
           }
         }
       }
@@ -2887,6 +2947,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Column diameter"
+          }
+        }
+      }
+    },
+    "Säulengewicht": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Column weight"
           }
         }
       }

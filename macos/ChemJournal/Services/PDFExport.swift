@@ -246,8 +246,9 @@ struct HTMLGenerator {
     private static func analysesHTML(_ entries: [AnalysisEntry]) -> String {
         let e = htmlEscaped
         var h = "<div class='block'><div class='label'>\(String(localized: "Aufreinigung & Analytik"))</div><div class='text'>"
+        let uvVisUnit = QuantityKind.concentration.unit(UserDefaults.standard.string(forKey: "unit.uvVis.concentration") ?? "")
         for entry in entries {
-            let summary = entry.summary
+            let summary = entry.summary(uvVisConcentrationUnit: uvVisUnit)
             let rest = summary.hasPrefix(entry.heading) ? String(summary.dropFirst(entry.heading.count)) : " " + summary
             let sample = entry.sample.trimmingCharacters(in: .whitespaces)
             // Probe und Daten wie Freitext: Formeln in $…$ und \ce{…} setzt MathJax

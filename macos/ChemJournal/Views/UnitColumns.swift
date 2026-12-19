@@ -50,7 +50,7 @@ func unitBinding<Field: Hashable>(_ base: Binding<String>, field: Field, unit: D
         },
         set: { newText in
             buffer.wrappedValue = UnitEditBuffer(field: field, text: newText)
-            base.wrappedValue = QuantityConversion.toBase(newText, from: unit)
+            base.wrappedValue = QuantityConversion.toBase(newText, from: unit, kind: kind)
         })
 }
 

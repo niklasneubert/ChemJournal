@@ -4,6 +4,22 @@ import Testing
 
 @Suite("Aufreinigung & Analytik")
 struct AnalysisTests {
+    @Test("Säulengewicht und bisherige Füllhöhe bleiben getrennt erhalten")
+    func columnWeightPreservesLegacyHeight() throws {
+        let fields = AnalysisMethod.column.fields
+        let height = try #require(fields.first { $0.key == "height" })
+        let weight = try #require(fields.first { $0.key == "columnWeight" })
+        var entry = AnalysisEntry(method: .column)
+        #expect(entry.includesField(weight) && !entry.includesField(height))
+        entry.values = ["height": "12,5", "notes": "Fraktion 2", "additional": "Altwert"]
+        let original = try JSONDecoder().decode(AnalysisEntry.self, from: JSONEncoder().encode(entry))
+        #expect(original.includesField(height) && original.value(weight.key).isEmpty)
+        entry.values[weight.key] = "30"
+        let saved = try JSONDecoder().decode(AnalysisEntry.self, from: JSONEncoder().encode(entry))
+        #expect(original.values.allSatisfy { saved.values[$0.key] == $0.value })
+        #expect(saved.summary.contains("12,5 cm") && saved.summary.contains("30 g"))
+    }
+
     private func stageJSON(_ extra: String) -> Data {
         Data("""
         {"id":"\(UUID().uuidString)","title":"Stufe 1","sourceURL":"","summary":"","procedure":"","observation":"",
@@ -86,7 +102,27 @@ struct AnalysisTests {
         #expect(recryst.results.first?.value == "82 %")
         let uv = AnalysisEntry(method: .uvVis, values: ["concentration": "1e-5", "pathLength": "1", "absorbance": "0.45", "lambdaMax": "350"])
         #expect(uv.results.first?.value == "ε = 45 000 L·mol⁻¹·cm⁻¹")
+        #expect(uv.summary.contains("c = 1e-5 mol/L"))
         #expect(uv.summary.contains("λmax = 350 nm (ε = 45 000"))
+        let uM = QuantityKind.concentration.unit("µM")
+        #expect(uv.summary(uvVisConcentrationUnit: uM).contains("c = 10 µM"))
+        #expect(uv.summary(uvVisConcentrationUnit: uM).contains("ε = 45 000"))
+    }
+
+    @Test("Fluoreszenzspektrum lässt sich auswählen, speichern und ausgeben")
+    func fluorescenceSpectrum() throws {
+        #expect(AnalysisGroup.spectroscopy.methods.contains(.fluorescence))
+        #expect(AnalysisMethod.fluorescence.hasCustomSymbol)
+        #expect(AnalysisMethod.fluorescence.symbol == "method.fluorescence")
+        let entry = AnalysisEntry(method: .fluorescence, values: [
+            "solvent": "MeCN", "concentration": "50", "excitation": "365", "emissionMax": "480"
+        ])
+        let saved = try JSONDecoder().decode(AnalysisEntry.self, from: JSONEncoder().encode(entry))
+        #expect(saved.method == .fluorescence)
+        #expect(saved.values == entry.values)
+        for text in ["MeCN", "50 µM", "365 nm", "480 nm"] {
+            #expect(saved.summary.contains(text))
+        }
     }
 
     @Test("Jede Methode hat Felder mit eindeutigen Schlüsseln")

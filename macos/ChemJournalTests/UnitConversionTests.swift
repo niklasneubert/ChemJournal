@@ -33,6 +33,22 @@ struct UnitConversionTests {
         let mmol = QuantityKind.amount.unit("mmol")
         #expect(QuantityConversion.display(QuantityConversion.toBase("0.75", from: mmol), in: mmol, kind: .amount) == "0.75")
     }
+
+    @Test("UV/Vis-Konzentration: bestehende mol/L-Werte (auch 1e-5) und µM/mM umrechnen")
+    func concentration() {
+        let uM = QuantityKind.concentration.unit("µM")
+        let mM = QuantityKind.concentration.unit("mM")
+        let molL = QuantityKind.concentration.unit("mol/L")
+        #expect(QuantityConversion.display("0.00001", in: uM, kind: .concentration) == "10")
+        #expect(QuantityConversion.display("1e-5", in: uM, kind: .concentration) == "10")
+        #expect(QuantityConversion.display("1,5e-5", in: uM, kind: .concentration) == "15")
+        #expect(QuantityConversion.display("2.5E-6", in: uM, kind: .concentration) == "2.5")
+        #expect(QuantityConversion.display("0.00001", in: mM, kind: .concentration) == "0.01")
+        #expect(QuantityConversion.display("1e-5", in: molL, kind: .concentration) == "1e-5")
+        #expect(QuantityConversion.toBase("15", from: uM, kind: .concentration) == "0.000015")
+        #expect(QuantityConversion.toBase("2,5", from: mM, kind: .concentration) == "0.0025")
+        #expect(QuantityConversion.display(QuantityConversion.toBase("12.5", from: uM, kind: .concentration), in: uM, kind: .concentration) == "12.5")
+    }
 }
 
 @Suite("Reinheit")

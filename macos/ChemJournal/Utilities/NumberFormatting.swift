@@ -44,3 +44,12 @@ nonisolated func parseDecimal(_ s: String) -> Double? {
     guard trimmed.range(of: #"^-?(?:\d+(?:[.,]\d*)?|[.,]\d+)$"#, options: .regularExpression) != nil else { return nil }
     return Double(trimmed.replacingOccurrences(of: ",", with: "."))
 }
+
+/// Wie `parseDecimal`, erkennt zusätzlich wissenschaftliche Schreibweise wie "1e-5" oder "1,5E-4".
+nonisolated func parseScientificDecimal(_ s: String) -> Double? {
+    if let d = parseDecimal(s) { return d }
+    let trimmed = s.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
+    guard trimmed.range(of: #"^[+-]?(?:\d+(?:\.\d*)?|\.\d+)[eE][+-]?\d+$"#, options: .regularExpression) != nil else { return nil }
+    guard let d = Double(trimmed), d.isFinite else { return nil }
+    return d
+}

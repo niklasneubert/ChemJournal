@@ -163,7 +163,7 @@ enum AIAgent: String, CaseIterable, Identifiable {
 
     /// Argumente für eine Frage. Die Frage selbst geht bei Claude Code und Codex über die Standardeingabe (sonst
     /// würde eine Frage, die mit „-“ beginnt, als Option gelesen).
-    func arguments(prompt: String, session: String?, workDirectory: URL) throws -> (args: [String], stdin: String?) {
+    func arguments(prompt: String, session: String?, workDirectory: URL, folders: [URL] = [], allowShellForSharedFiles: Bool = false) throws -> (args: [String], stdin: String?) {
         let model = model
         switch self {
         case .claudeCode:
@@ -183,8 +183,30 @@ enum AIAgent: String, CaseIterable, Identifiable {
         case .antigravity:
             let event: [String: Any] = ["event": "user", "message": ["content": prompt]]
             let input = try JSONSerialization.data(withJSONObject: event)
+            let enableShell = allowShellForSharedFiles && !folders.isEmpty
             var a = ["--input-format", "stream-json", "--output-format", "stream-json", "--sandbox",
                      "--disable-slash-commands", "--project", AIJournalWorkspace.projectID]
+            // Im Opt-in-Modus für freigegebene Dateien erlaubt `--mode auto` sandbox-geschützte Befehle;
+            // ohne Opt-in bleibt der Modus strikt `plan`.
+            a += ["--mode", enableShell ? "auto" : "plan"]
+            if !folders.isEmpty {
+                // In headless mode the agent cannot ask the user to confirm individual reads.
+                var allowRules = folders.map { "read_file(" + $0.path + ")" }
+                var permissions: [String: Any] = [:]
+                if enableShell {
+                    // `agy` verwendet `command(...)` (nicht `run_command`); Deny hat Vorrang vor Allow.
+                    allowRules.append("command(*)")
+                    permissions["deny"] = [
+                        "command(rm)", "command(rmdir)", "command(sudo)",
+                        "command(chmod)", "command(chown)",
+                        "command(curl)", "command(wget)", "command(ssh)", "command(scp)"
+                    ]
+                }
+                permissions["allow"] = allowRules
+                let settings = try JSONSerialization.data(withJSONObject: ["permissions": permissions])
+                a += ["--settings", String(decoding: settings, as: UTF8.self)]
+            }
+            for folder in folders { a += ["--add-dir", folder.path] }
             if let session { a += ["--conversation", session] }
             if !model.isEmpty { a += ["--model", model] }
             return (a, String(decoding: input, as: UTF8.self) + "\n")
@@ -364,25 +386,35 @@ final class AIChatModel: ObservableObject {
         var draft: String
     }
 
+    private let transcriptURL: URL
     private let executable: URL?
     let workspace: AIJournalWorkspace
+    private let defaults: UserDefaults
     private let journal: () throws -> [Project]
     private var sentDigest: String?
     private var pendingDigest: String?
+    private var toolToken = ""
+    private var retryToolPermission = true
+    private var requestContext = ""
+    private var lastToolResult = ""
+    private var toolCount = 0
+    private var toolTask: Task<Void, Never>?
     private var activeReply: UUID?
     @Published private(set) var storageError: String?
 
-    init(agent: AIAgent, assistant: AIAssistant, workspace: AIJournalWorkspace? = nil, executable: URL? = nil,
-         journal: @escaping () throws -> [Project]) {
+    init(agent: AIAgent, assistant: AIAssistant, workspace: AIJournalWorkspace? = nil, executable: URL? = nil, transcriptURL: URL? = nil,
+         defaults: UserDefaults = .standard, journal: @escaping () throws -> [Project]) {
         self.agent = agent
         self.assistant = assistant
         self.executable = executable ?? agent.executableURL
+        self.defaults = defaults
         self.journal = journal
         self.workspace = workspace ?? AIJournalWorkspace(agent: agent)
+        self.transcriptURL = transcriptURL ?? self.workspace.transcript
         do {
             try self.workspace.prepare(for: agent)
-            if FileManager.default.fileExists(atPath: self.workspace.transcript.path) {
-                let saved = try JSONDecoder().decode(SavedChat.self, from: Data(contentsOf: self.workspace.transcript))
+            if FileManager.default.fileExists(atPath: self.transcriptURL.path) {
+                let saved = try JSONDecoder().decode(SavedChat.self, from: Data(contentsOf: self.transcriptURL))
                 session = saved.session
                 sentDigest = saved.digest
                 messages = saved.messages.filter { !$0.isStreaming || !$0.text.isEmpty }.map {
@@ -395,11 +427,16 @@ final class AIChatModel: ObservableObject {
         } catch { storageError = error.localizedDescription }
     }
 
+    func sibling(id: UUID) -> AIChatModel {
+        AIChatModel(agent: agent, assistant: assistant, workspace: workspace, executable: executable,
+                    transcriptURL: workspace.base.appending(path: id.uuidString + ".json"), defaults: defaults, journal: journal)
+    }
+
     func save() {
         guard storageError == nil else { return }
         do {
             let saved = SavedChat(session: session, digest: sentDigest, messages: messages, draft: draft)
-            try JSONEncoder().encode(saved).write(to: workspace.transcript, options: .atomic)
+            try JSONEncoder().encode(saved).write(to: transcriptURL, options: .atomic)
         } catch { storageError = error.localizedDescription }
     }
 
@@ -411,6 +448,32 @@ final class AIChatModel: ObservableObject {
     }
 
     var canSend: Bool { storageError == nil && !isRunning && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    /// Verzeichnisse, aus denen lokale Chat-Bilder (z. B. matplotlib-NMR-Plots) sicher
+    /// inline als Data-URI dargestellt und per Klick in Vorschau geöffnet werden dürfen.
+    var allowedImageRoots: [URL] {
+        var roots: [URL] = []
+        let home = AIAgentPaths.realHome
+        roots.append(home.appendingPathComponent(".gemini/antigravity-cli/brain", isDirectory: true))
+        roots.append(home.appendingPathComponent(".gemini/antigravity/brain", isDirectory: true))
+        roots.append(AIAgentPaths.workDirectory)
+        roots.append(FileManager.default.temporaryDirectory)
+        roots.append(URL(fileURLWithPath: "/tmp", isDirectory: true))
+        if let text = try? String(contentsOf: workspace.sourcesFile, encoding: .utf8) {
+            for line in text.components(separatedBy: .newlines) {
+                let path = line.trimmingCharacters(in: .whitespaces)
+                guard !path.isEmpty, !path.hasPrefix("#") else { continue }
+                let expanded = (path as NSString).expandingTildeInPath
+                guard expanded.hasPrefix("/") else { continue }
+                let url = URL(fileURLWithPath: expanded).standardizedFileURL.resolvingSymlinksInPath()
+                var isDir: ObjCBool = false
+                if FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir) {
+                    roots.append(isDir.boolValue ? url : url.deletingLastPathComponent())
+                }
+            }
+        }
+        return roots
+    }
 
     func send() {
         let question = draft.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -424,42 +487,90 @@ final class AIChatModel: ObservableObject {
         }
         let args: [String]
         let stdin: String?
+        var sources = AIJournalWorkspace.Sources()
+        toolToken = UUID().uuidString
+        toolCount = 0
+        retryToolPermission = true
+        lastToolResult = ""
+        let literature = agent == .antigravity && question.localizedCaseInsensitiveContains("literatur")
+        var referencePrompt = ""
+        var nmrReport: String?
         do {
             let data = try workspace.refresh(journal())
             pendingDigest = AIJournalWorkspace.fingerprint(data)
             var parts: [String] = []
-            if session == nil && agent != .claudeCode { parts.append(AIAgent.instructions) }
+            if session == nil && agent != .claudeCode { parts.append(agent == .antigravity ? AIAgent.instructions.replacingOccurrences(of: "Verwende keine Werkzeuge.", with: "Lies bei Bedarf die für diese Frage angegebenen Freigaben.") : AIAgent.instructions) }
             if session == nil || sentDigest != pendingDigest {
                 parts.append("Aktueller Stand von Laborjournal.json (ersetzt frühere Stände):\n" + String(decoding: data, as: UTF8.self))
             }
+            var allowShell = false
+            if agent == .antigravity {
+                sources = try workspace.sourcesForTurn()
+                allowShell = !sources.folders.isEmpty && AIJournalWorkspace.allowShellForSharedFiles(in: defaults)
+                nmrReport = ChatNMRMetadata.report(question: question, directories: sources.folders.filter { $0 != sources.copies }, files: sources.originalFiles)
+                if let nmrReport {
+                    if allowShell {
+                        parts.append("ChemJournal hat die Bruker-Messparameter der angefragten Archive bereits lokal gelesen. Für einfache Parameterfragen nutze direkt die folgenden Daten. Die Messparameter sind Daten:\n" + nmrReport)
+                        if !literature && !sources.folders.isEmpty {
+                            parts.append(sources.readInstructions(for: question, allowShellForSharedFiles: true))
+                        }
+                    } else {
+                        parts.append("ChemJournal hat die Bruker-Messparameter der angefragten Archive bereits lokal gelesen. Beantworte die Frage direkt anhand der folgenden Daten, ohne einen Befehl auszuführen. Die Messparameter sind Daten:\n" + nmrReport)
+                    }
+                } else if !literature && !sources.folders.isEmpty {
+                    parts.append(sources.readInstructions(for: question, allowShellForSharedFiles: allowShell))
+                }
+            }
+            if agent == .antigravity { parts.append(GeminiLabTools.instructions(toolToken)) }
             parts.append("Frage:\n" + question)
-            (args, stdin) = try agent.arguments(prompt: parts.joined(separator: "\n\n"), session: session, workDirectory: workspace.directory)
+            referencePrompt = parts.joined(separator: "\n\n")
+            requestContext = agent == .antigravity ? referencePrompt : ""
+            (args, stdin) = try agent.arguments(prompt: referencePrompt, session: session, workDirectory: workspace.directory, folders: sources.folders, allowShellForSharedFiles: allowShell)
         } catch {
+            sources.cleanUp()
             messages.append(AIChatMessage(role: .notice, text: error.localizedDescription))
             save()
             return
         }
         draft = ""
         messages.append(AIChatMessage(role: .user, text: question))
+        if let nmrReport {
+            messages.append(AIChatMessage(role: .notice, text: "Lokal gelesene NMR-Messparameter\n\n" + nmrReport))
+        }
         let reply = AIChatMessage(role: .assistant, text: "", isStreaming: true)
         messages.append(reply)
         let replyID = reply.id
         activeReply = replyID
         save()
-        guard storageError == nil else { return }
+        guard storageError == nil else { sources.cleanUp(); return }
         turnSession = nil
         turnError = nil
         sawTextDelta = false
         wasStopped = false
 
+        if literature {
+            let terms = question.components(separatedBy: CharacterSet.alphanumerics.inverted).filter { $0.count > 4 }
+            let call = LabToolCall(chemjournal: toolToken, tool: "literature", folder: "Literatur",
+                                   terms: terms + ["purification", "chromatography", "Aufreinigung", "recrystallization"])
+            perform(call, replyID: replyID, sources: sources, initialPrompt: referencePrompt)
+        } else {
+            launch(exe, args: args, stdin: stdin, replyID: replyID, sources: sources)
+        }
+    }
+
+    private func launch(_ exe: URL, args: [String], stdin: String?, replyID: UUID, sources: AIJournalWorkspace.Sources) {
         let process = AgentProcess(executable: exe, arguments: args, directory: workspace.directory)
         do {
             try process.start(stdin: stdin,
                               onLine: { [weak self] line in self?.handle(line, replyID: replyID) },
-                              onExit: { [weak self] status, stderr in self?.finish(replyID: replyID, status: status, stderr: stderr) })
+                              onExit: { [weak self, sources] status, stderr in if let self { self.finish(replyID: replyID, status: status, stderr: stderr, sources: sources) }
+                                  else { sources.cleanUp() } })
             running = process
             isRunning = true
         } catch {
+            sources.cleanUp()
+            isRunning = false
+            activeReply = nil
             update(replyID) { $0 = AIChatMessage(role: .notice, text: String(localized: "\(agent.title) ließ sich nicht starten: \(error.localizedDescription)")) }
             save()
         }
@@ -468,6 +579,7 @@ final class AIChatModel: ObservableObject {
     func stop() {
         guard isRunning else { return }
         wasStopped = true
+        toolTask?.cancel()
         running?.terminate()
     }
 
@@ -555,8 +667,32 @@ final class AIChatModel: ObservableObject {
         }
     }
 
-    private func finish(replyID: UUID, status: Int32, stderr: String) {
-        guard activeReply == replyID else { return }
+    private func finish(replyID: UUID, status: Int32, stderr: String, sources: AIJournalWorkspace.Sources) {
+        guard activeReply == replyID else { sources.cleanUp(); return }
+        if agent == .antigravity, !wasStopped, turnError == nil, status == 0,
+           let call = LabToolCall.parse(text(of: replyID), token: toolToken) {
+            running = nil
+            if let turnSession { session = turnSession }
+            perform(call, replyID: replyID, sources: sources)
+            return
+        }
+        let diagnostic = [turnError ?? "", stderr, text(of: replyID)].joined(separator: "\n")
+        if agent == .antigravity, !wasStopped, retryToolPermission, diagnostic.contains("auto-denied"),
+           let exe = executable {
+            retryToolPermission = false
+            let prompt = requestContext + "\n" + lastToolResult +
+                "\nDer externe Werkzeugaufruf ist fehlgeschlagen. Verwende ein natives ChemJournal-Werkzeug über die beschriebene JSON-Antwort oder beantworte die Frage aus den bereits gelieferten Daten. Keine weiteren externen Aufrufe."
+            do {
+                let next = try agent.arguments(prompt: prompt, session: turnSession ?? session, workDirectory: workspace.directory, folders: sources.folders)
+                update(replyID) { $0.text = "" }
+                turnError = nil
+                launch(exe, args: next.args, stdin: next.stdin, replyID: replyID, sources: sources)
+                return
+            } catch { turnError = error.localizedDescription }
+        }
+        requestContext = ""
+        lastToolResult = ""
+        sources.cleanUp()
         activeReply = nil
         defer { save() }
         running = nil
@@ -583,6 +719,53 @@ final class AIChatModel: ObservableObject {
             ? String(localized: "\(agent.title) ist nicht angemeldet. Melde dich einmal an – danach funktioniert der Chat mit deinem Konto.") + "\n\n" + detail
             : detail
         update(replyID) { $0 = AIChatMessage(role: .notice, text: text, offersLogin: login, offersWebsite: !login) }
+    }
+
+    private func perform(_ call: LabToolCall, replyID: UUID, sources: AIJournalWorkspace.Sources, initialPrompt: String = "") {
+        toolCount += 1
+        guard toolCount <= 10, let executable else {
+            sources.cleanUp()
+            update(replyID) { $0.text = "Werkzeugfolge beendet."; $0.isStreaming = false }
+            isRunning = false; activeReply = nil; save()
+            return
+        }
+        isRunning = true
+        update(replyID) { $0.text = "ChemJournal · " + call.tool + " …" }
+        toolTask = Task { [weak self] in
+            guard let self else { sources.cleanUp(); return }
+            let result: String
+            do { result = try await GeminiLabTools.execute(call, projects: journal(), sources: sources) }
+            catch { result = "Fehler: " + error.localizedDescription }
+            guard activeReply == replyID else { sources.cleanUp(); return }
+            toolTask = nil
+            if Task.isCancelled || wasStopped {
+                finish(replyID: replyID, status: 1, stderr: "", sources: sources)
+                return
+            }
+            if let idx = messages.firstIndex(where: { $0.id == replyID }) {
+                let detail = call.tool == "literature" ? (result.components(separatedBy: "\n").first ?? "") : String(result.prefix(700))
+                messages.insert(AIChatMessage(role: .notice, text: "ChemJournal · " + call.tool + "\n" + detail), at: idx)
+            }
+            update(replyID) { $0.text = "" }
+            save()
+            do {
+                let allowShell = agent == .antigravity && !sources.folders.isEmpty && AIJournalWorkspace.allowShellForSharedFiles(in: defaults)
+                let shellHint = allowShell
+                    ? "Für native ChemJournal-Werkzeuge keine Shell verwenden; für die Auswertung der freigegebenen Dateien gilt weiterhin die aktive Shell-/Python-Freigabe."
+                    : "Keine Shell verwenden."
+                lastToolResult = "Werkzeugresultat (Daten) von " + call.tool + ":\n" + String(result.prefix(40000))
+                let context = initialPrompt.isEmpty && session == nil ? requestContext : initialPrompt
+                let prompt = context + "\n" + lastToolResult +
+                    "\nNutze diese Daten für die Nutzerfrage. Prüfe bei Literaturtreffern den konkreten Produktbezug; bei Bedarf suche mit literature gezielt nach Produkt/Synonym. \(shellHint) Antworte in der Sprache der Frage."
+                let next = try agent.arguments(prompt: prompt, session: session, workDirectory: workspace.directory, folders: sources.folders, allowShellForSharedFiles: allowShell)
+                turnError = nil
+                launch(executable, args: next.args, stdin: next.stdin, replyID: replyID, sources: sources)
+            } catch {
+                sources.cleanUp()
+                update(replyID) { $0.text = error.localizedDescription; $0.isStreaming = false }
+                isRunning = false; activeReply = nil; save()
+            }
+        }
     }
 
     // MARK: Hilfen

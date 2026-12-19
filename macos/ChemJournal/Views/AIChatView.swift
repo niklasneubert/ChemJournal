@@ -10,10 +10,12 @@ import WebKit
 
 final class AIChatWindow: NSWindow, NSWindowDelegate, NSToolbarDelegate {
     let model: AIChatModel
+    let conversations: GeminiConversations?
     var onClose: () -> Void = {}
 
     init(model: AIChatModel) {
         self.model = model
+        conversations = model.agent == .antigravity ? GeminiConversations(first: model) : nil
         super.init(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 760),
                    styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         isReleasedWhenClosed = false
@@ -22,7 +24,12 @@ final class AIChatWindow: NSWindow, NSWindowDelegate, NSToolbarDelegate {
         subtitle = String(localized: "KI-Chat über \(model.agent.title)")
         delegate = self
         minSize = NSSize(width: 420, height: 360)
-        contentView = NSHostingView(rootView: AIChatView(model: model))
+        if let conversations {
+            minSize.width = 640
+            contentView = NSHostingView(rootView: GeminiChatWindowContent(chats: conversations))
+        } else {
+            contentView = NSHostingView(rootView: AIChatView(model: model))
+        }
 
         let toolbar = NSToolbar(identifier: "aiChat")
         toolbar.delegate = self
@@ -33,13 +40,13 @@ final class AIChatWindow: NSWindow, NSWindowDelegate, NSToolbarDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
-        model.close()
+        if let conversations { conversations.close() } else { model.close() }
         onClose()
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-        if flags == .command, event.charactersIgnoringModifiers == "." { model.stop(); return true }
+        if flags == .command, event.charactersIgnoringModifiers == "." { (conversations?.current ?? model).stop(); return true }
         return super.performKeyEquivalent(with: event)
     }
 
@@ -79,20 +86,88 @@ final class AIChatWindow: NSWindow, NSWindowDelegate, NSToolbarDelegate {
         }
     }
 
-    @objc private func startNewChat() { model.newConversation() }
+    @objc private func startNewChat() { if let conversations { conversations.add() } else { model.newConversation() } }
     @objc private func openWebsite() { WebAppController.shared.openWebsite(of: model.assistant, from: self) }
 }
 
 // MARK: - Inhalt
 
+private struct GeminiChatWindowContent: View {
+    @ObservedObject var chats: GeminiConversations
+    @AppStorage(AIJournalWorkspace.allowShellForSharedFilesKey) private var allowShellForSharedFiles = false
+    @State private var sourceError: String?
+    @State private var renameTarget: UUID?
+    @State private var enteredName = ""
+    @State private var showingRename = false
+
+    var body: some View {
+        HSplitView {
+            VStack(alignment: .leading, spacing: 8) {
+                Label(AIJournalWorkspace.title, systemImage: "folder").font(.headline).padding(.horizontal)
+                Button { chats.add() } label: { Label("Neues Gespräch", systemImage: "square.and.pencil") }
+                    .padding(.horizontal)
+                List(selection: Binding<UUID?>(get: { chats.selected }, set: { if let id = $0 { chats.select(id) } })) {
+                    ForEach(chats.ids, id: \.self) { id in
+                        GeminiChatRow(model: chats.model(for: id), customName: chats.name(for: id))
+                            .tag(id)
+                            .contextMenu {
+                                Button("Umbenennen …") {
+                                    renameTarget = id
+                                    enteredName = chats.name(for: id) ?? chats.model(for: id).messages.first { $0.role == .user }?.text ?? ""
+                                    showingRename = true
+                                }
+                            }
+                    }
+                }
+                Divider()
+                Button {
+                    do {
+                        let space = chats.current.workspace
+                        try space.createSourcesFileIfNeeded()
+                        guard NSWorkspace.shared.open(space.sourcesFile) else { throw CocoaError(.fileReadUnknown) }
+                    } catch { sourceError = error.localizedDescription }
+                } label: { Label("Freigaben bearbeiten …", systemImage: "folder.badge.gearshape") }
+                .padding(.horizontal)
+                Toggle("Shell / Python für Auswertung freigegebener Dateien erlauben", isOn: $allowShellForSharedFiles)
+                    .font(.caption)
+                    .padding(.horizontal)
+                    .help("Erlaubt run_command, Shell und Python ausschließlich zum Auflisten freigegebener Ordner, Entpacken von Archiven in ein temporäres Verzeichnis sowie Auslesen, Auswerten und Plotten von Dateien (inkl. binärer Rohdaten wie Bruker fid/1r). Originaldateien dürfen nicht verändert werden.")
+                if let message = sourceError ?? chats.error { Text(message).font(.caption).foregroundStyle(.red).padding(.horizontal) }
+            }
+            .padding(.vertical).frame(minWidth: 170, idealWidth: 220, maxWidth: 320)
+            AIChatView(model: chats.current).id(chats.selected).frame(minWidth: 360)
+        }
+        .alert("Umbenennen", isPresented: $showingRename) {
+            TextField("Name", text: $enteredName)
+            Button("Abbrechen", role: .cancel) {}
+            Button("Umbenennen") {
+                if let id = renameTarget { chats.rename(id, to: enteredName) }
+            }
+            .disabled(enteredName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in chats.close() }
+    }
+}
+
+private struct GeminiChatRow: View {
+    @ObservedObject var model: AIChatModel
+    let customName: String?
+    var body: some View {
+        let title = customName ?? model.messages.first { $0.role == .user }?.text ?? String(localized: "Neues Gespräch")
+        Label { Text(verbatim: title).lineLimit(1) } icon: {
+            Image(systemName: model.isRunning ? "ellipsis.bubble" : "bubble.left")
+        }.help(title)
+    }
+}
+
 struct AIChatView: View {
     @ObservedObject var model: AIChatModel
-    @FocusState private var inputFocused: Bool
+    @AppStorage(AIJournalWorkspace.allowShellForSharedFilesKey) private var allowShellForSharedFiles = false
 
     var body: some View {
         VStack(spacing: 0) {
             ZStack {
-                ChatTranscriptView(messages: model.messages) { action in
+                ChatTranscriptView(messages: model.messages, allowedImageRoots: model.allowedImageRoots) { action in
                     switch action {
                     case .login: model.agent.startLogin()
                     case .website: if let window = NSApp.keyWindow { WebAppController.shared.openWebsite(of: model.assistant, from: window) }
@@ -103,12 +178,35 @@ struct AIChatView: View {
             if let error = model.storageError {
                 Text(error).foregroundStyle(.red).textSelection(.enabled)
             }
-            Text("Journaltexte werden für diesen Chat mit \(model.agent.title) geteilt.")
-                .font(.caption).foregroundStyle(.secondary)
+            HStack(spacing: 8) {
+                Text("Journaltexte werden für diesen Chat mit \(model.agent.title) geteilt.")
+                    .font(.caption).foregroundStyle(.secondary)
+                if model.agent == .antigravity && allowShellForSharedFiles {
+                    HStack(spacing: 4) {
+                        Image(systemName: "terminal")
+                        Text("Shell / Python aktiv")
+                        Button {
+                            allowShellForSharedFiles = false
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Shell-/Python-Freigabe deaktivieren")
+                        .help("Shell-/Python-Freigabe deaktivieren")
+                    }
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.orange)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 2)
+                    .background(Capsule().fill(Color.orange.opacity(0.14)))
+                    .overlay(Capsule().strokeBorder(Color.orange.opacity(0.35)))
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.top, 4)
             composer
         }
         .background(Color(nsColor: .textBackgroundColor))
-        .onAppear { inputFocused = true }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in model.close() }
     }
 
@@ -137,13 +235,12 @@ struct AIChatView: View {
 
     private var composer: some View {
         HStack(alignment: .bottom, spacing: 8) {
-            TextField(String(localized: "Frage an \(model.assistant.title) …"), text: $model.draft, axis: .vertical)
-                .textFieldStyle(.plain)
-                .font(.body)
-                .lineLimit(1...10)
-                .focused($inputFocused)
-                .onSubmit { model.send() }
-                .padding(.vertical, 4)
+            ChatComposerTextView(
+                text: $model.draft,
+                placeholder: String(localized: "Frage an \(model.assistant.title) …"),
+                maxLines: 10,
+                onSend: { model.send() }
+            )
             if model.isRunning {
                 Button { model.stop() } label: {
                     Image(systemName: "stop.circle.fill").font(.system(size: 22))
@@ -158,7 +255,7 @@ struct AIChatView: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(model.canSend ? Color.accentColor : Color.secondary.opacity(0.5))
                 .disabled(!model.canSend)
-                .help("Senden (↩) – neue Zeile mit ⌥↩")
+                .help("Senden (↩) – neue Zeile mit ⇧↩ oder ⌥↩")
             }
         }
         .padding(.horizontal, 12)
@@ -166,6 +263,284 @@ struct AIChatView: View {
         .background(RoundedRectangle(cornerRadius: 12).fill(Color(nsColor: .controlBackgroundColor)))
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color(nsColor: .separatorColor)))
         .padding(12)
+    }
+}
+
+// MARK: - Eingabefeld (Shift+Enter für Zeilenumbruch, Enter zum Senden)
+
+enum ChatComposerKeyAction: Equatable {
+    case passThrough
+    case insertNewline
+    case send
+    case focusNext
+    case focusPrevious
+
+    /// Bestimmt die Tastenaktion im Chat-Eingabefeld. Während aktiver IME-Komposition
+    /// (`hasMarkedText == true`) werden alle Tasten unverändert an die Eingabemethode durchgereicht.
+    static func resolve(keyCode: UInt16, modifiers: NSEvent.ModifierFlags, hasMarkedText: Bool) -> Self {
+        guard !hasMarkedText else { return .passThrough }
+        let relevant = modifiers.intersection([.shift, .option, .command, .control])
+        switch keyCode {
+        case 36, 76: // Return und Numpad-Enter
+            if relevant.contains(.shift) || relevant.contains(.option) { return .insertNewline }
+            if relevant.isEmpty || relevant == .command { return .send }
+            return .passThrough
+        case 48: // Tab
+            if relevant == .shift { return .focusPrevious }
+            if relevant.isEmpty { return .focusNext }
+            return .passThrough
+        default:
+            return .passThrough
+        }
+    }
+}
+
+struct ChatComposerTextView: NSViewRepresentable {
+    @Binding var text: String
+    var placeholder: String
+    var maxLines: Int = 10
+    var onSend: () -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
+
+    func makeNSView(context: Context) -> ComposerScrollView {
+        let scrollView = ComposerScrollView()
+        scrollView.drawsBackground = false
+        scrollView.hasVerticalScroller = false
+        scrollView.hasHorizontalScroller = false
+        scrollView.autohidesScrollers = true
+        scrollView.borderType = .noBorder
+        scrollView.maxLines = maxLines
+
+        let textView = ComposerNSTextView(frame: NSRect(x: 0, y: 0, width: 320, height: 28))
+        textView.delegate = context.coordinator
+        textView.font = NSFont.preferredFont(forTextStyle: .body)
+        textView.textColor = .textColor
+        textView.insertionPointColor = .textColor
+        textView.drawsBackground = false
+        textView.isRichText = false
+        textView.importsGraphics = false
+        textView.allowsUndo = true
+        textView.isAutomaticQuoteSubstitutionEnabled = false
+        textView.isAutomaticDashSubstitutionEnabled = false
+        textView.isAutomaticTextReplacementEnabled = false
+        textView.minSize = NSSize(width: 0, height: 0)
+        textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        textView.textContainerInset = NSSize(width: 0, height: 4)
+        textView.textContainer?.lineFragmentPadding = 0
+        textView.textContainer?.containerSize = NSSize(width: 320, height: CGFloat.greatestFiniteMagnitude)
+        textView.textContainer?.widthTracksTextView = true
+        textView.isVerticallyResizable = true
+        textView.isHorizontallyResizable = false
+        textView.autoresizingMask = [.width]
+        textView.string = text
+        textView.placeholder = placeholder
+        textView.onSend = onSend
+        textView.onHeightChange = { [weak scrollView] in
+            guard let scrollView else { return }
+            scrollView.syncVerticalScrolling()
+            scrollView.invalidateIntrinsicContentSize()
+        }
+
+        scrollView.documentView = textView
+        scrollView.composerTextView = textView
+        context.coordinator.textView = textView
+        context.coordinator.scrollView = scrollView
+
+        DispatchQueue.main.async {
+            if let window = scrollView.window, window.firstResponder !== textView {
+                window.makeFirstResponder(textView)
+            }
+        }
+        return scrollView
+    }
+
+    func updateNSView(_ scrollView: ComposerScrollView, context: Context) {
+        context.coordinator.parent = self
+        scrollView.maxLines = maxLines
+        guard let textView = context.coordinator.textView else { return }
+        textView.onSend = onSend
+        textView.placeholder = placeholder
+        if !textView.hasMarkedText(), textView.string != text {
+            let selected = textView.selectedRange()
+            textView.string = text
+            let length = (text as NSString).length
+            let safeLocation = min(selected.location, length)
+            let safeLength = min(selected.length, length - safeLocation)
+            textView.setSelectedRange(NSRange(location: safeLocation, length: safeLength))
+            textView.needsDisplay = true
+            scrollView.syncVerticalScrolling()
+            scrollView.invalidateIntrinsicContentSize()
+        }
+    }
+
+    /// Seiteneffektfreie Höhenberechnung: verändert niemals den Frame, die Container-Größe
+    /// oder den Scroll-Offset des aktiven `NSTextView`. Dadurch springt oder scrollt der
+    /// Text beim Tippen (insbesondere bei Leerzeichen) nicht mehr.
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView scrollView: ComposerScrollView, context: Context) -> CGSize? {
+        guard let textView = context.coordinator.textView else { return nil }
+        let width: CGFloat
+        if let proposed = proposal.width, proposed.isFinite, proposed > 0 {
+            width = proposed
+        } else if scrollView.bounds.width > 0 {
+            width = scrollView.bounds.width
+        } else {
+            return nil
+        }
+        let font = textView.font ?? NSFont.preferredFont(forTextStyle: .body)
+        let insetHeight = textView.textContainerInset.height * 2
+        let targetHeight = Self.measureHeight(
+            for: text,
+            font: font,
+            width: width,
+            maxLines: maxLines,
+            verticalInset: insetHeight
+        ).clampedHeight
+        return CGSize(width: width, height: targetHeight)
+    }
+
+    static func measureHeight(for text: String,
+                              font: NSFont,
+                              width: CGFloat,
+                              maxLines: Int,
+                              verticalInset: CGFloat) -> (contentHeight: CGFloat, clampedHeight: CGFloat, maxHeight: CGFloat) {
+        let storage = NSTextStorage(string: text, attributes: [.font: font])
+        let layoutManager = NSLayoutManager()
+        let safeWidth = max(1, width)
+        let container = NSTextContainer(size: NSSize(width: safeWidth, height: .greatestFiniteMagnitude))
+        container.lineFragmentPadding = 0
+        layoutManager.addTextContainer(container)
+        storage.addLayoutManager(layoutManager)
+        layoutManager.ensureLayout(for: container)
+
+        let used = layoutManager.usedRect(for: container)
+        let extra = layoutManager.extraLineFragmentRect
+        let rawHeight = extra.height > 0 ? max(used.maxY, extra.maxY) : used.height
+        let lineHeight = layoutManager.defaultLineHeight(for: font)
+        let minHeight = ceil(lineHeight + verticalInset)
+        let maxHeight = ceil(lineHeight * CGFloat(max(1, maxLines)) + verticalInset)
+        let contentHeight = max(rawHeight, lineHeight) + verticalInset
+        let clampedHeight = min(max(ceil(contentHeight), minHeight), maxHeight)
+        return (contentHeight, clampedHeight, maxHeight)
+    }
+
+    final class Coordinator: NSObject, NSTextViewDelegate {
+        var parent: ChatComposerTextView
+        weak var textView: ComposerNSTextView?
+        weak var scrollView: ComposerScrollView?
+
+        init(parent: ChatComposerTextView) {
+            self.parent = parent
+        }
+
+        func textDidChange(_ notification: Notification) {
+            guard let textView else { return }
+            let updated = textView.string
+            if parent.text != updated {
+                parent.text = updated
+            }
+            textView.needsDisplay = true
+            scrollView?.syncVerticalScrolling()
+            scrollView?.invalidateIntrinsicContentSize()
+        }
+    }
+}
+
+final class ComposerScrollView: NSScrollView {
+    weak var composerTextView: ComposerNSTextView?
+    var maxLines: Int = 10
+
+    override func layout() {
+        super.layout()
+        guard let textView = composerTextView else { return }
+        let width = contentView.bounds.width
+        if width > 0, abs(textView.frame.width - width) > 0.5 {
+            textView.setFrameSize(NSSize(width: width, height: textView.frame.height))
+            textView.textContainer?.containerSize = NSSize(width: width, height: .greatestFiniteMagnitude)
+        }
+        syncVerticalScrolling()
+    }
+
+    func syncVerticalScrolling() {
+        guard let textView = composerTextView else { return }
+        let width = contentView.bounds.width
+        guard width > 0 else { return }
+        let font = textView.font ?? NSFont.preferredFont(forTextStyle: .body)
+        let insetHeight = textView.textContainerInset.height * 2
+        let metrics = ChatComposerTextView.measureHeight(
+            for: textView.string,
+            font: font,
+            width: width,
+            maxLines: maxLines,
+            verticalInset: insetHeight
+        )
+        let needsScroll = metrics.contentHeight > metrics.maxHeight + 0.5
+        if hasVerticalScroller != needsScroll {
+            hasVerticalScroller = needsScroll
+        }
+        if !needsScroll, contentView.bounds.origin.y != 0 {
+            contentView.scroll(to: NSPoint(x: 0, y: 0))
+            reflectScrolledClipView(contentView)
+        }
+    }
+}
+
+final class ComposerNSTextView: NSTextView {
+    var placeholder: String = "" { didSet { needsDisplay = true } }
+    var onSend: () -> Void = {}
+    var onHeightChange: () -> Void = {}
+
+    override func keyDown(with event: NSEvent) {
+        switch ChatComposerKeyAction.resolve(keyCode: event.keyCode,
+                                             modifiers: event.modifierFlags,
+                                             hasMarkedText: hasMarkedText()) {
+        case .insertNewline:
+            insertText("\n", replacementRange: selectedRange())
+            onHeightChange()
+            if enclosingScrollView?.hasVerticalScroller == true {
+                scrollRangeToVisible(selectedRange())
+            }
+        case .send:
+            onSend()
+        case .focusNext:
+            window?.selectNextKeyView(self)
+        case .focusPrevious:
+            window?.selectPreviousKeyView(self)
+        case .passThrough:
+            super.keyDown(with: event)
+        }
+    }
+
+    override func doCommand(by selector: Selector) {
+        if !hasMarkedText() {
+            switch selector {
+            case #selector(NSResponder.insertTab(_:)):
+                window?.selectNextKeyView(self)
+                return
+            case #selector(NSResponder.insertBacktab(_:)):
+                window?.selectPreviousKeyView(self)
+                return
+            default:
+                break
+            }
+        }
+        super.doCommand(by: selector)
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        guard string.isEmpty, !hasMarkedText(), !placeholder.isEmpty else { return }
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: font ?? NSFont.preferredFont(forTextStyle: .body),
+            .foregroundColor: NSColor.placeholderTextColor
+        ]
+        let inset = textContainerInset
+        let padding = textContainer?.lineFragmentPadding ?? 0
+        let rect = NSRect(x: inset.width + padding,
+                          y: inset.height,
+                          width: max(0, bounds.width - 2 * (inset.width + padding)),
+                          height: max(0, bounds.height - 2 * inset.height))
+        (placeholder as NSString).draw(in: rect, withAttributes: attrs)
     }
 }
 
@@ -177,6 +552,7 @@ enum ChatTranscriptAction { case login, website }
 /// ihr Text erneuert; Formeln werden gesetzt, sobald sie fertig ist.
 struct ChatTranscriptView: NSViewRepresentable {
     var messages: [AIChatMessage]
+    var allowedImageRoots: [URL] = []
     var onAction: (ChatTranscriptAction) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -203,6 +579,7 @@ struct ChatTranscriptView: NSViewRepresentable {
 
     func updateNSView(_ webView: WKWebView, context: Context) {
         context.coordinator.onAction = onAction
+        context.coordinator.allowedImageRoots = allowedImageRoots
         context.coordinator.update(messages)
     }
 
@@ -213,6 +590,7 @@ struct ChatTranscriptView: NSViewRepresentable {
     final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
         weak var webView: WKWebView?
         var onAction: ((ChatTranscriptAction) -> Void)?
+        var allowedImageRoots: [URL] = []
         private var isLoaded = false
         private var pending: [AIChatMessage]?
         private var flushScheduled = false
@@ -242,7 +620,7 @@ struct ChatTranscriptView: NSViewRepresentable {
                 let html: String
                 switch m.role {
                 case .user: html = ChatMarkdown.plainHTML(m.text)
-                case .assistant, .notice: html = ChatMarkdown.html(m.text)
+                case .assistant, .notice: html = ChatMarkdown.html(m.text, allowedImageRoots: allowedImageRoots)
                 }
                 let key = html + (m.isStreaming ? "…" : "")
                 var entry: [String: Any] = ["id": m.id.uuidString, "role": m.role.rawValue, "streaming": m.isStreaming]
@@ -289,6 +667,11 @@ struct ChatTranscriptView: NSViewRepresentable {
                 }
             case "login": onAction?(.login)
             case "website": onAction?(.website)
+            case "openFile":
+                if let rawPath = body["path"] as? String,
+                   let url = ChatMarkdownImages.validatedFileURL(for: rawPath, allowedRoots: allowedImageRoots) {
+                    NSWorkspace.shared.open(url)
+                }
             default: break
             }
         }
@@ -313,27 +696,33 @@ struct ChatTranscriptView: NSViewRepresentable {
       :root { --text: #f5f5f7; --muted: #a1a1a6; --user: rgba(10,132,255,.28); --code: rgba(255,255,255,.08);
               --border: rgba(255,255,255,.16); --notice: rgba(255,159,10,.14); --noticeBorder: rgba(255,159,10,.5); --link: #4da3ff; }
     }
-    html, body { margin: 0; background: transparent; }
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body { margin: 0; background: transparent; overflow-x: hidden; }
     body { font: 13.5px/1.55 -apple-system, BlinkMacSystemFont, sans-serif; color: var(--text); -webkit-font-smoothing: antialiased; }
-    #chat { max-width: 820px; margin: 0 auto; padding: 18px 22px 8px; }
-    .msg { margin: 0 0 16px; display: flex; flex-direction: column; }
+    #chat { width: 100%; max-width: 820px; margin: 0 auto; padding: 18px 22px 8px; }
+    .msg { margin: 0 0 16px; display: flex; flex-direction: column; min-width: 0; max-width: 100%; }
     .msg.user { align-items: flex-end; }
+    .bubble { min-width: 0; max-width: 100%; overflow-wrap: anywhere; word-break: break-word; }
     .msg.user .bubble { background: var(--user); padding: 8px 12px; border-radius: 14px; max-width: 78%; white-space: normal; }
-    .msg.notice .bubble { background: var(--notice); border: 1px solid var(--noticeBorder); padding: 10px 12px; border-radius: 10px; }
+    .msg.notice .bubble { background: var(--notice); border: 1px solid var(--noticeBorder); padding: 10px 12px; border-radius: 10px; overflow-x: auto; }
     .bubble > :first-child { margin-top: 0; } .bubble > :last-child { margin-bottom: 0; }
-    p { margin: 0 0 .65em; } ul, ol { margin: 0 0 .65em; padding-left: 1.5em; } li { margin: .15em 0; }
-    h1, h2, h3, h4, h5, h6 { margin: .9em 0 .4em; line-height: 1.3; }
+    p { margin: 0 0 .65em; overflow-wrap: anywhere; word-break: break-word; } ul, ol { margin: 0 0 .65em; padding-left: 1.5em; } li { margin: .15em 0; overflow-wrap: anywhere; word-break: break-word; }
+    h1, h2, h3, h4, h5, h6 { margin: .9em 0 .4em; line-height: 1.3; overflow-wrap: anywhere; }
     h1 { font-size: 1.35em; } h2 { font-size: 1.22em; } h3 { font-size: 1.1em; } h4, h5, h6 { font-size: 1em; }
-    code { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--code); padding: 1px 4px; border-radius: 4px; }
-    pre { background: var(--code); padding: 10px 12px; border-radius: 8px; overflow-x: auto; margin: 0 0 .65em; }
-    pre code { background: none; padding: 0; white-space: pre; }
-    blockquote { margin: 0 0 .65em; padding-left: 10px; border-left: 3px solid var(--border); color: var(--muted); }
-    table { border-collapse: collapse; margin: 0 0 .75em; font-size: .95em; display: block; overflow-x: auto; }
+    code { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--code); padding: 1px 4px; border-radius: 4px; overflow-wrap: anywhere; word-break: break-word; }
+    pre { background: var(--code); padding: 10px 12px; border-radius: 8px; overflow-x: auto; max-width: 100%; margin: 0 0 .65em; }
+    pre code { background: none; padding: 0; white-space: pre; overflow-wrap: normal; word-break: normal; }
+    blockquote { margin: 0 0 .65em; padding-left: 10px; border-left: 3px solid var(--border); color: var(--muted); overflow-wrap: anywhere; word-break: break-word; }
+    table { border-collapse: collapse; margin: 0 0 .75em; font-size: .95em; display: block; overflow-x: auto; max-width: 100%; }
     th, td { border: 1px solid var(--border); padding: 4px 9px; text-align: left; vertical-align: top; }
     th { background: var(--code); }
     hr { border: none; border-top: 1px solid var(--border); margin: 1em 0; }
-    a { color: var(--link); }
-    mjx-container[display="true"] { margin: .6em 0 !important; overflow-x: auto; overflow-y: hidden; }
+    a { color: var(--link); overflow-wrap: anywhere; word-break: break-word; }
+    .chat-figure { margin: .65em 0; max-width: 100%; }
+    .chat-image { display: block; max-width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--border); background: #fff; cursor: zoom-in; }
+    .chat-figure figcaption { margin-top: 4px; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+    a.local-file { cursor: pointer; }
+    mjx-container[display="true"] { margin: .6em 0 !important; overflow-x: auto; overflow-y: hidden; max-width: 100%; }
     .actions { margin-top: 6px; display: flex; gap: 8px; }
     .actions button { font: 12px -apple-system, sans-serif; color: var(--muted); background: transparent; border: 1px solid var(--border);
                       border-radius: 6px; padding: 2px 9px; cursor: default; }
@@ -387,6 +776,12 @@ struct ChatTranscriptView: NSViewRepresentable {
             if (b.dataset.a === 'copy') { const t = b.textContent; b.textContent = '✓'; setTimeout(() => b.textContent = t, 1200); }
           });
         }
+        bubble.querySelectorAll('img.chat-image[data-path], a.local-file[data-path]').forEach(node => {
+          node.onclick = (e) => {
+            e.preventDefault();
+            window.webkit.messageHandlers.chat.postMessage({ action: 'openFile', path: node.dataset.path });
+          };
+        });
       }
       [...chat.children].forEach(c => { if (!keep.has(c.id)) c.remove(); });
       if (stick) toBottom();
@@ -405,10 +800,11 @@ nonisolated enum ChatMarkdown {
         escape(text).replacingOccurrences(of: "\n", with: "<br>")
     }
 
-    static func html(_ source: String) -> String {
+    static func html(_ source: String, allowedImageRoots: [URL] = []) -> String {
         let (text, math) = protectMath(source.replacingOccurrences(of: "\r\n", with: "\n"))
-        let html = blocks(text.components(separatedBy: "\n"))
-        return restore(html, math)
+        let (withMedia, media) = protectLocalMedia(text, allowedRoots: allowedImageRoots)
+        let html = blocks(withMedia.components(separatedBy: "\n"))
+        return restore(restore(html, math), media, open: mediaOpen, close: mediaClose, escapeContent: false)
     }
 
     // MARK: Blöcke
@@ -578,6 +974,76 @@ nonisolated enum ChatMarkdown {
     // MARK: Formeln schützen
 
     private static let open = "\u{E000}", close = "\u{E001}"
+    private static let mediaOpen = "\u{E002}", mediaClose = "\u{E003}"
+
+    /// Wandelt lokale Markdown-Bilder (`![alt](/pfad.png)` oder `![alt](file:///pfad.png)`)
+    /// und lokale Dateilinks (`[label](file:///pfad.png)`) vor Emphasis/Escape-Regeln um,
+    /// damit Unterstriche in Dateinamen (`tge_24_2_full_1H_NMR.png`) nie zu `<em>` werden.
+    private static func protectLocalMedia(_ text: String, allowedRoots: [URL]) -> (String, [String]) {
+        guard !allowedRoots.isEmpty else { return (text, []) }
+        var replacements: [String] = []
+        var result = text
+
+        func stash(_ html: String) -> String {
+            let token = mediaOpen + String(replacements.count) + mediaClose
+            replacements.append(html)
+            return token
+        }
+
+        // 1. Markdown-Bilder: ![alt](<pfad mit leerzeichen>) oder ![alt](pfad)
+        // Codeblöcke (```…```) und Inline-Code (`…`) werden unverändert gelassen.
+        let imgPattern = #"!\[([^\]]*)\]\((?:<([^>\n]+)>|([^)\n]+))\)"#
+        let fileLinkPattern = #"\[([^\]]+)\]\((file://[^)\s]+)\)"#
+        var lines = result.components(separatedBy: "\n")
+        var inFence = false
+        var fenceMarker = ""
+        for idx in lines.indices {
+            let trimmed = lines[idx].trimmingCharacters(in: .whitespaces)
+            if trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~") {
+                let marker = String(trimmed.prefix(3))
+                if !inFence { inFence = true; fenceMarker = marker }
+                else if marker == fenceMarker { inFence = false; fenceMarker = "" }
+                continue
+            }
+            if inFence { continue }
+            var segments = lines[idx].components(separatedBy: "`")
+            for segIdx in segments.indices where segIdx % 2 == 0 {
+                var seg = segments[segIdx]
+                if let re = regex(imgPattern) {
+                    let matches = re.matches(in: seg, range: NSRange(seg.startIndex..., in: seg))
+                    for m in matches.reversed() {
+                        guard let fullRange = Range(m.range, in: seg),
+                              let altRange = Range(m.range(at: 1), in: seg) else { continue }
+                        let rawTargetRange = m.range(at: 2).location != NSNotFound ? m.range(at: 2) : m.range(at: 3)
+                        guard let targetRange = Range(rawTargetRange, in: seg) else { continue }
+                        let alt = String(seg[altRange])
+                        let rawTarget = String(seg[targetRange]).trimmingCharacters(in: .whitespaces)
+                        if let tag = ChatMarkdownImages.imageHTML(alt: alt, rawTarget: rawTarget, allowedRoots: allowedRoots) {
+                            seg.replaceSubrange(fullRange, with: stash(tag))
+                        }
+                    }
+                }
+                if let re = regex(fileLinkPattern) {
+                    let matches = re.matches(in: seg, range: NSRange(seg.startIndex..., in: seg))
+                    for m in matches.reversed() {
+                        guard let fullRange = Range(m.range, in: seg),
+                              let labelRange = Range(m.range(at: 1), in: seg),
+                              let urlRange = Range(m.range(at: 2), in: seg) else { continue }
+                        let label = String(seg[labelRange])
+                        let rawURL = String(seg[urlRange])
+                        guard let url = ChatMarkdownImages.validatedFileURL(for: rawURL, allowedRoots: allowedRoots) else { continue }
+                        let link = "<a class=\"local-file\" href=\"#\" data-path=\"\(escape(url.path))\">\(escape(label))</a>"
+                        seg.replaceSubrange(fullRange, with: stash(link))
+                    }
+                }
+                segments[segIdx] = seg
+            }
+            lines[idx] = segments.joined(separator: "`")
+        }
+        result = lines.joined(separator: "\n")
+
+        return (result, replacements)
+    }
 
     /// Ersetzt Formeln durch Platzhalter, damit Markdown sie nicht verändert (z. B. `_` in Indizes). Codeblöcke und
     /// Inline-Code bleiben unberührt. Nackte `\ce{…}` werden zu `$\ce{…}$`.
@@ -664,11 +1130,11 @@ nonisolated enum ChatMarkdown {
         return nil
     }
 
-    private static func restore(_ html: String, _ math: [String]) -> String {
-        guard !math.isEmpty else { return html }
+    private static func restore(_ html: String, _ items: [String], open: String = open, close: String = close, escapeContent: Bool = true) -> String {
+        guard !items.isEmpty else { return html }
         var out = html
-        for (n, tex) in math.enumerated().reversed() {
-            out = out.replacingOccurrences(of: open + String(n) + close, with: escape(tex))
+        for (n, item) in items.enumerated().reversed() {
+            out = out.replacingOccurrences(of: open + String(n) + close, with: escapeContent ? escape(item) : item)
         }
         return out
     }
@@ -700,5 +1166,87 @@ nonisolated enum ChatMarkdown {
     private static func replace(_ s: String, _ pattern: String, _ template: String) -> String {
         guard let re = regex(pattern) else { return s }
         return re.stringByReplacingMatches(in: s, range: NSRange(s.startIndex..., in: s), withTemplate: template)
+    }
+}
+
+// MARK: - Sichere lokale Chat-Bilder
+
+nonisolated enum ChatMarkdownImages {
+    private static let maxBytes = 15 * 1024 * 1024
+    private static let cacheLock = NSLock()
+    private static var dataURICache: [String: String] = [:]
+
+    static func mimeType(for ext: String) -> String? {
+        switch ext.lowercased() {
+        case "png": "image/png"
+        case "jpg", "jpeg": "image/jpeg"
+        case "gif": "image/gif"
+        case "webp": "image/webp"
+        case "svg": "image/svg+xml"
+        default: nil
+        }
+    }
+
+    static func validatedFileURL(for rawTarget: String, allowedRoots: [URL]) -> URL? {
+        guard !allowedRoots.isEmpty else { return nil }
+        let trimmed = rawTarget.trimmingCharacters(in: .whitespacesAndNewlines)
+        let candidate: URL
+        if trimmed.lowercased().hasPrefix("file://") {
+            if let parsed = URL(string: trimmed), parsed.isFileURL {
+                candidate = parsed
+            } else if let encoded = trimmed.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed.union(.init(charactersIn: ":/"))),
+                      let parsed = URL(string: encoded), parsed.isFileURL {
+                candidate = parsed
+            } else {
+                return nil
+            }
+        } else if trimmed.hasPrefix("/") || trimmed.hasPrefix("~/") {
+            let expanded = (trimmed as NSString).expandingTildeInPath
+            candidate = URL(fileURLWithPath: expanded)
+        } else {
+            return nil
+        }
+        let resolved = candidate.standardizedFileURL.resolvingSymlinksInPath()
+        guard mimeType(for: resolved.pathExtension) != nil else { return nil }
+        let resolvedPath = resolved.path
+        let insideAllowedRoot = allowedRoots.contains { root in
+            let rootPath = root.standardizedFileURL.resolvingSymlinksInPath().path
+            let prefix = rootPath.hasSuffix("/") ? rootPath : rootPath + "/"
+            return resolvedPath.hasPrefix(prefix)
+        }
+        guard insideAllowedRoot else { return nil }
+        guard let values = try? resolved.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+              values.isRegularFile == true,
+              let size = values.fileSize, size > 0, size <= maxBytes else {
+            return nil
+        }
+        return resolved
+    }
+
+    static func imageHTML(alt: String, rawTarget: String, allowedRoots: [URL]) -> String? {
+        guard let url = validatedFileURL(for: rawTarget, allowedRoots: allowedRoots),
+              let mime = mimeType(for: url.pathExtension) else { return nil }
+        let attrs = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
+        let cacheKey = "\(url.path)|\(attrs?.fileSize ?? 0)|\(attrs?.contentModificationDate?.timeIntervalSinceReferenceDate ?? 0)"
+        let dataURI: String
+        cacheLock.lock()
+        let cached = dataURICache[cacheKey]
+        cacheLock.unlock()
+        if let cached {
+            dataURI = cached
+        } else {
+            guard let data = try? Data(contentsOf: url, options: .mappedIfSafe),
+                  data.count <= maxBytes else { return nil }
+            let encoded = "data:\(mime);base64,\(data.base64EncodedString())"
+            cacheLock.lock()
+            if dataURICache.count > 40 { dataURICache.removeAll(keepingCapacity: true) }
+            dataURICache[cacheKey] = encoded
+            cacheLock.unlock()
+            dataURI = encoded
+        }
+        let escapedAlt = ChatMarkdown.escape(alt)
+        let escapedPath = ChatMarkdown.escape(url.path)
+        let caption = alt.isEmpty ? "" : "<figcaption>\(escapedAlt)</figcaption>"
+        return "<figure class=\"chat-figure\"><img class=\"chat-image\" src=\"\(dataURI)\" alt=\"\(escapedAlt)\" data-path=\"\(escapedPath)\" title=\"Zum Öffnen klicken\">\(caption)</figure>"
     }
 }

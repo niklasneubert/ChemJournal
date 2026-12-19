@@ -16,6 +16,17 @@ nonisolated extension AnalysisMethod {
         case .nmr: return [field("reference", "Referenz für δ", .choice(["Restlösungsmittel", "TMS", "DSS"])),
                            field("frequencyMap", "Weitere Kernfrequenzen (Kern und MHz)")]
         case .ir: return [field("resolution", "Auflösung", .number(unit: "cm⁻¹"))]
+        case .fluorescence:
+            return [
+                field("solvent", "Lösungsmittel", .choice(Self.solvents)),
+                field("concentration", "Konzentration c", .number(unit: "µM")),
+                field("excitation", "Anregung λex", .number(unit: "nm")),
+                field("emissionMax", "Emissionsmaximum λem,max", .number(unit: "nm")),
+                field("scanRange", "Emissionsbereich (nm)"),
+                field("intensity", "Fluoreszenzintensität (a.u.)"),
+                field("blank", "Blindprobe / Referenz"),
+                field("notes", "Bemerkungen", .multiline)
+            ]
         case .uvVis: return [field("blank", "Blindprobe / Referenz")]
         case .sternVolmer: return [field("dynamic", "Dynamische Löschung vorausgesetzt", .choice(["Bestätigt", "Ungeklärt"]))]
         case .ms: return []
@@ -50,13 +61,14 @@ nonisolated extension AnalysisMethod {
         switch self {
         case .nmr: ["sampleMass", "temperature", "notes", "reference", "frequencyMap"]
         case .ir: ["resolution"]
+        case .fluorescence: ["scanRange", "intensity", "blank", "notes"]
         case .uvVis: ["blank", "data"]
         case .sternVolmer: ["degassing", "temperature", "tau0", "dynamic", "fluorophoreConc", "notes"]
         case .ms: ["data"]
         case .gc, .gcms, .lcms, .hplc: ["program", "carrier", "massRange", "temperature", "flow", "notes", "purity", "conversion", "assay", "quantBasis"]
         case .epr: ["band", "power", "modAmp", "modFreq", "scans", "zfs", "simulation", "field", "concentration", "notes", "data"]
         case .xrd: ["cell", "rFactors", "ccdc", "crystalSystem", "temperature", "step", "notes"]
-        case .column: ["diameter", "height", "rf", "loading", "notes"]
+        case .column: ["diameter", "columnWeight", "height", "rf", "loading", "notes"]
         case .tlc: ["layer", "notes"]
         case .recrystallization: ["meltingPoint", "motherLiquor", "notes"]
         case .distillation: ["bathTemp", "notes"]
@@ -76,6 +88,7 @@ nonisolated extension AnalysisEntry {
         let key = field.key
         // Previously recorded values remain accessible even after a method option changes.
         if !value(key).isEmpty { return true }
+        if method == .column, key == "height" { return false }
         if ["gc", "gcms", "lcms"].contains(method.rawValue), key == "purity" { return false }
         if method == .ms, value("kind") == "LRMS", key == "mzCalc" { return false }
         if method == .nmr, key == "frequencyMap" { return Self.list(value("nucleus")).count > 1 }

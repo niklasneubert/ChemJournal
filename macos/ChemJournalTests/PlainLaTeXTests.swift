@@ -11,7 +11,7 @@ struct PlainLaTeXTests {
         #expect(plainLaTeX("Produkt $\\mathbf{3}$") == "Produkt 3")
         #expect(plainLaTeX("\\ce{C12H25Br}") == "C₁₂H₂₅Br")
         #expect(plainLaTeX("\\ce{SO4^2-}") == "SO₄²⁻")
-        #expect(plainLaTeX("Ansatz EX-003 (Serie 24)") == "Ansatz EX-003 (Serie 24)")
+        #expect(plainLaTeX("Ansatz NN-003 (TGE 24)") == "Ansatz NN-003 (TGE 24)")
         #expect(plainLaTeX("$\\alpha$-Methylstyrol") == "α-Methylstyrol")
     }
 }

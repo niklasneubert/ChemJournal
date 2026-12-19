@@ -270,6 +270,9 @@ struct AnalysisEntryCard: View {
     @GestureState private var handleActive = false
     @State private var isDropTarget = false
     @State private var isHoveringHandle = false
+    // Anzeigeeinheit für UV/Vis-Konzentration (gespeichert wird immer in mol/L)
+    @AppStorage("unit.uvVis.concentration") private var uvVisConcentrationUnit = "mol/L"
+    @State private var concentrationEditBuffer = UnitEditBuffer<String>()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -293,8 +296,9 @@ struct AnalysisEntryCard: View {
                 if entry.method == .cv { CyclicVoltammogramView(raw: entry.value("trace")) }
                 files
             } else {
-                LaTeXText(text: entry.summary) {
-                    Text(verbatim: entry.summary).font(.callout).foregroundStyle(.secondary).lineLimit(2).textSelection(.enabled)
+                let summaryText = entry.summary(uvVisConcentrationUnit: currentConcentrationUnit)
+                LaTeXText(text: summaryText) {
+                    Text(verbatim: summaryText).font(.callout).foregroundStyle(.secondary).lineLimit(2).textSelection(.enabled)
                 }
             }
         }
@@ -305,6 +309,8 @@ struct AnalysisEntryCard: View {
             .stroke(isDropTarget ? Color.accentColor : Color.gray.opacity(0.2), style: StrokeStyle(lineWidth: isDropTarget ? 2 : 1, dash: isDropTarget ? [6] : [])))
         .onDrop(of: [UTType.fileURL.identifier], isTargeted: $isDropTarget) { providers in linkDroppedFiles(providers) }
         .opacity(isDragging ? 0.72 : 1)
+        .onChange(of: focusedKey) { _, _ in concentrationEditBuffer = UnitEditBuffer() }
+        .onChange(of: uvVisConcentrationUnit) { _, _ in concentrationEditBuffer = UnitEditBuffer() }
     }
 
     /// Farbstreifen (blau = Spektroskopie, grün = Aufreinigung) – zugleich Griff zum Verschieben der Karte.
@@ -382,7 +388,7 @@ struct AnalysisEntryCard: View {
                 Divider()
                 Button("Zusammenfassung kopieren") {
                     NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(entry.summary, forType: .string)
+                    NSPasteboard.general.setString(entry.summary(uvVisConcentrationUnit: currentConcentrationUnit), forType: .string)
                 }
             } label: { Image(systemName: "ellipsis.circle") }
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
@@ -454,21 +460,52 @@ struct AnalysisEntryCard: View {
                 }.labelsHidden()
             } else {
                 HStack(spacing: 4) {
+                    let binding = fieldTextBinding(for: field)
                     // Leerer Platzhalter: ohne ihn zeigt macOS die Feldbezeichnung grau im Feld
-                    TextField(text: value(field.key), prompt: Text(verbatim: "")) { Text(verbatim: field.label) }
+                    TextField(text: binding, prompt: Text(verbatim: "")) { Text(verbatim: field.label) }
                         .textFieldStyle(.roundedBorder)
                         .focused($focusedKey, equals: field.key)
-                        .latexPreview(value(field.key).wrappedValue, isEditing: focusedKey == field.key) { focusedKey = field.key }
+                        .latexPreview(binding.wrappedValue, isEditing: focusedKey == field.key) { focusedKey = field.key }
                     // Vorschläge oder Einheit in gleich breitem Platz, damit die Eingabefelder bündig sind
-                    fieldAccessory(field).frame(width: (field.unit?.count ?? 0) > 4 ? 72 : 44, alignment: .leading)
+                    let accessoryWidth: CGFloat = isUVVisConcentration(field) || (field.unit?.count ?? 0) > 4 ? 72 : 44
+                    fieldAccessory(field).frame(width: accessoryWidth, alignment: .leading)
                 }
             }
         }
     }
 
+    private var currentConcentrationUnit: DisplayUnit {
+        QuantityKind.concentration.unit(uvVisConcentrationUnit)
+    }
+
+    private func isUVVisConcentration(_ field: AnalysisField) -> Bool {
+        entry.method == .uvVis && field.key == "concentration"
+    }
+
+    private func fieldTextBinding(for field: AnalysisField) -> Binding<String> {
+        guard isUVVisConcentration(field) else { return value(field.key) }
+        return unitBinding(value(field.key), field: field.key, unit: currentConcentrationUnit,
+                           kind: .concentration, buffer: $concentrationEditBuffer)
+    }
+
     @ViewBuilder
     private func fieldAccessory(_ field: AnalysisField) -> some View {
-        if case .multiChoice(let options) = field.kind {
+        if isUVVisConcentration(field) {
+            let current = currentConcentrationUnit
+            Menu {
+                ForEach(QuantityKind.concentration.units, id: \.symbol) { unit in
+                    Button { uvVisConcentrationUnit = unit.symbol } label: {
+                        if unit == current { Label(unit.symbol, systemImage: "checkmark") } else { Text(verbatim: unit.symbol) }
+                    }
+                }
+            } label: {
+                Text(verbatim: current.symbol).font(.callout).foregroundStyle(.secondary)
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.visible)
+            .fixedSize()
+            .help("Klicken, um die Einheit der Konzentration zu wechseln")
+        } else if case .multiChoice(let options) = field.kind {
             MultiChoiceButton(options: options, text: value(field.key))
         } else if case .choice(let options) = field.kind {
             Menu {

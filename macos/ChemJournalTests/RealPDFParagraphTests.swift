@@ -27,22 +27,22 @@ struct RealPDFParagraphTests {
     41
     """#
 
-    /// Absatz im Stil einer Supporting Information (eigene Umformulierung; Mengen und PDF-Artefakte wie im Original,
-    /// z. B. "-hydroxyketone" ohne α und Zeilenumbrüche mitten in Mengenangaben)
+    /// chem201800091 SI, General procedures (Kopie aus PDFKit)
     static let supportingInformation = #"""
     6. General procedures
-    Microwave-assisted cleavage of the -hydroxyketone (1): A 5-mL microwave vial was loaded with
-    9(10)-hydroxy-10(9)-oxooctadecanoate 1 (1:1 mixture of
+    Procedure for the thiazolylidene-catalysed cleavage of -hydroxyketone (1) under microwave
+    conditions: In a 5-mL microwave tube, 9(10)-hydroxy-10(9)-oxooctadecanoate 1 (1:1 mixture of
     regioisomers) (65.7 mg, 0.2 mmol, 1 equiv), the thiazolium salt (0.04 mmol, 20 mol%) and K2CO3 (5.5
-    mg, 0.04 mmol, 20 mol%). After flushing with argon, dry CH3CN (2 mL) was
-    added. The vial was heated in the microwave reactor at the chosen temperature for the given
-    time. After cooling to room temperature the conversion was determined by GC (hexadecane as
-    internal standard).
-    Cleavage with recovery of the aldehydes by distillation: In a 25-mL round-bottom flask under argon,
-    K2CO3 (1.09 mmol,
+    mg, 0.04 mmol, 20 mol%) were added. The tube was flushed with argon and dry CH3CN (2 mL) was
+    added. The mixture was stirred under microwave irradiation at the desired temperature for a period
+    of time. The mixture was cooled down to room temperature and analyzed by GC using hexadecane
+    as internal standard.
+    Procedure for the thiazolylidene-catalysed cleavage of -hydroxyketone with recovery of
+    aldehydes by distillation: In a 25-mL bottom flask, under an argon atmosphere, K2CO3 (1.09 mmol,
     150.6 mg, 9 mol%) and 3,4,5-trimethylthiazol-3-ium iodide 11 (309.0 mg, 1.21 mmol, 10 mol%) were
-    dissolved in dry CH3CN (4 mL). After stirring for 10 minutes at room temperature, the yellow solution
-    was taken up with a syringe and injected into a distillation flask holding the starting material 1 (4.00 g, 12.18 mmol). The
+    dissolved in dry CH3CN (4 mL). The mixture was magnetically stirred at room temperature for 10
+    minutes to give a yellow solution. Then under argon, the resulting solution was collected by a syringe
+    and injected into a distillation flask containing the starting material 1 (4.00 g, 12.18 mmol). The
     17
     """#
 

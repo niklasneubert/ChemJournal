@@ -23,6 +23,7 @@ struct ChemJournalApp: App {
                     // Ausstehende (verzögerte) Speicherung nicht verlieren
                     store.saveBeforeTermination()
                     WebAppController.shared.refreshJournalIfConnected()
+                    LocalNMRServer.shared.stop()
                 }
                 .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in store.checkMonthlyBackup() }
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
