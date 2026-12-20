@@ -1,20 +1,83 @@
 import AppKit
 import SwiftUI
 
-/// Einstellungen (⌘,): Allgemein (Sprache, Zeichenprogramm, Taschenrechner), Speicherort & Backups, gelöschte Ansätze, CAS-Datenbank.
+/// Einstellungen (⌘,): Allgemein, Speicherort & Backups, Gelöschte Ansätze, CAS-Datenbank, Speicherplatz.
 struct SettingsView: View {
-    var body: some View {
-        TabView {
-            GeneralSettingsView()
-                .tabItem { Label("Allgemein", systemImage: "gearshape") }
-            StorageSettingsView()
-                .tabItem { Label("Speicherort & Backups", systemImage: "externaldrive") }
-            DeletedExperimentsView()
-                .tabItem { Label("Gelöschte Ansätze", systemImage: "trash") }
-            CASDatabaseView()
-                .tabItem { Label("CAS-Datenbank", systemImage: "flask") }
+    private enum Tab: String, CaseIterable, Identifiable {
+        case general, storage, deleted, cas, usage
+        var id: String { rawValue }
+        var title: LocalizedStringKey {
+            switch self {
+            case .general: "Allgemein"
+            case .storage: "Speicherort & Backups"
+            case .deleted: "Gelöschte Ansätze"
+            case .cas: "CAS-Datenbank"
+            case .usage: "Speicherplatz"
+            }
         }
-        .frame(width: 640, height: 500)
+        var systemImage: String {
+            switch self {
+            case .general: "gearshape"
+            case .storage: "externaldrive"
+            case .deleted: "trash"
+            case .cas: "flask"
+            case .usage: "chart.pie"
+            }
+        }
+    }
+
+    @State private var selectedTab: Tab = .general
+    @Namespace private var tabNamespace
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 4) {
+                ForEach(Tab.allCases) { tab in
+                    let isSelected = selectedTab == tab
+                    Button {
+                        withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) {
+                            selectedTab = tab
+                        }
+                    } label: {
+                        VStack(spacing: 3) {
+                            Image(systemName: tab.systemImage)
+                                .font(.system(size: 16, weight: .regular))
+                            Text(tab.title)
+                                .font(.caption2.weight(isSelected ? .semibold : .regular))
+                                .lineLimit(1)
+                        }
+                        .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background {
+                            if isSelected {
+                                RoundedRectangle(cornerRadius: 8)
+                                    .fill(Color.accentColor.opacity(0.14))
+                                    .matchedGeometryEffect(id: "activeSettingsTab", in: tabNamespace)
+                            }
+                        }
+                        .contentShape(RoundedRectangle(cornerRadius: 8))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity)
+            .background(.bar)
+            Divider()
+            Group {
+                switch selectedTab {
+                case .general: GeneralSettingsView()
+                case .storage: StorageSettingsView()
+                case .deleted: DeletedExperimentsView()
+                case .cas: CASDatabaseView()
+                case .usage: StorageUsageView()
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .frame(width: 700, height: 540)
     }
 }
 
@@ -378,7 +441,7 @@ private struct DeletedExperimentsView: View {
                 ContentUnavailableView("Keine gelöschten Ansätze", systemImage: "trash.slash",
                                        description: Text("Gelöschte Ansätze bleiben hier mit ihrem letzten Stand, bis du sie endgültig entfernst."))
             } else {
-                HSplitView {
+                HStack(spacing: 0) {
                     List(deleted, selection: $selectedID) { info in
                         VStack(alignment: .leading, spacing: 2) {
                             Text(info.title.isEmpty ? String(localized: "Ohne Titel") : info.title).lineLimit(1)
@@ -387,12 +450,13 @@ private struct DeletedExperimentsView: View {
                         }
                         .tag(info.id)
                     }
-                    .frame(minWidth: 200, idealWidth: 220)
+                    .frame(width: 240)
+                    Divider()
                     Group {
                         if let snapshot { VersionPreview(snapshot: snapshot) }
                         else { Text("Ansatz auswählen").foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity) }
                     }
-                    .frame(minWidth: 300, maxWidth: .infinity, maxHeight: .infinity)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
             Divider()
