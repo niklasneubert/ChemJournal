@@ -274,6 +274,11 @@ final class JournalStore {
 
     func backups() async -> [BackupInfo] { await persistence?.backups() ?? [] }
 
+    /// Komprimiert & dedupliziert vorhandene Backups/Versionen verlustfrei (GFS + BackupBlobs).
+    func compactStorage() async -> CompactionResult? {
+        await persistence?.compactStorage()
+    }
+
     /// Speichert und legt sofort ein Backup an.
     func backupNow() async -> URL? {
         guard isLoaded, let persistence else { return nil }
@@ -352,6 +357,7 @@ final class JournalStore {
         await Task.detached {
             Self.mergeDirectory(from: source.versionsDirectory, to: target.versionsDirectory)
             Self.mergeDirectory(from: source.backupsDirectory, to: target.backupsDirectory)
+            Self.mergeDirectory(from: source.blobsDirectory, to: target.blobsDirectory)
         }.value
         casDatabase?.relocate(to: target.casDatabaseFile)
 
@@ -451,14 +457,17 @@ nonisolated final class JournalPersistence: @unchecked Sendable {
 
     convenience init(paths: AppPaths) {
         self.init(directory: paths.dataDirectory,
-                  history: JournalHistory(versionsDirectory: paths.versionsDirectory, backupsDirectory: paths.backupsDirectory))
+                  history: JournalHistory(versionsDirectory: paths.versionsDirectory,
+                                          backupsDirectory: paths.backupsDirectory,
+                                          blobsDirectory: paths.blobsDirectory))
     }
 
     /// Journal in `directory`; Versionen und Backups in Unterordnern davon.
     convenience init(directory: URL) {
         self.init(directory: directory,
                   history: JournalHistory(versionsDirectory: directory.appendingPathComponent("Versionen", isDirectory: true),
-                                          backupsDirectory: directory.appendingPathComponent("Backups", isDirectory: true)))
+                                          backupsDirectory: directory.appendingPathComponent("Backups", isDirectory: true),
+                                          blobsDirectory: directory.appendingPathComponent("BackupBlobs", isDirectory: true)))
     }
 
     init(directory: URL, history: JournalHistory) {
@@ -483,6 +492,8 @@ nonisolated final class JournalPersistence: @unchecked Sendable {
             mainFileIsValid = true
             history.monthlyBackup(of: saveURL, reviewExisting: true)
             history.seed(p)
+            // Vorhandene alte .json-Backups/-Versionen sicher im Hintergrund deduplizieren & komprimieren
+            queue.async { _ = self.history.compactExistingStorage() }
             return .loaded(p)
         }
         // Beschädigt: Original sichern, bevor irgendetwas überschrieben wird
@@ -575,6 +586,7 @@ nonisolated final class JournalPersistence: @unchecked Sendable {
     }
 
     func backups() async -> [BackupInfo] { await onQueue { self.history.backups() } }
+    func compactStorage() async -> CompactionResult { await onQueue { self.history.compactExistingStorage() } }
     func manualBackup() async -> URL? { await onQueue { self.history.manualBackup(of: self.saveURL) } }
     func safetyBackup() async -> URL? { await onQueue { self.history.safetyBackup(of: self.saveURL) } }
     func loadBackup(_ url: URL) async -> [Project]? { await onQueue { self.history.loadBackup(url) } }

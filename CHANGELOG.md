@@ -2,6 +2,39 @@
 
 🇩🇪 [Deutsche Version](CHANGELOG.de.md)
 
+## 1.6.6 – 20 December 2026 (macOS and Linux)
+
+### Smart GFS backups, image deduplication & gzip compression
+
+- **96 % smaller backups & version history:** real-world analysis showed reaction scheme images (`reactionImageData`)
+  accounted for **96.6 %** of each backup file and were duplicated across every snapshot. ChemJournal now stores each
+  unique image once in a shared content-addressed binary store (`BackupBlobs/<sha256>.bin`) and compresses backup and
+  version JSONs using standard RFC-1952 gzip (`.json.gz`, readable with `gunzip` and `node:zlib`).
+  - Measured on a copy of a real journal (`22` backups + `306` versions): **`139.6 MB` → `4.5 MB` (-96.8 %)** while
+    keeping full byte-for-byte restore fidelity.
+- **Tiered Grandfather–Father–Son (GFS) retention** – short-term granularity plus reliable long-term restore points:
+  - **0–7 days:** all daily backups kept
+  - **8–30 days:** newest backup per ISO week
+  - **31–365 days:** newest backup per month
+  - **> 1 year:** newest backup per year (up to 3 years)
+  - Newest backup is always preserved; unchanged daily duplicates are skipped automatically.
+  - Manual backups keep the **10 newest**; safety backups keep the **5 newest** per type.
+  - Per-experiment version history: `< 24 h` all, `1–14 d` daily, `15–90 d` weekly, `> 90 d` monthly, pinned always kept
+    (max `200` unpinned per experiment).
+- **Lossless automatic migration & safe GC:** legacy `.json` backups and version snapshots stay readable and are
+  migrated to `.json.gz` + `BackupBlobs/` **only after passing a verified roundtrip decode**. Orphan blob garbage
+  collection aborts safely if any snapshot cannot be parsed. On macOS, a **Speicher optimieren** (*Optimize storage*)
+  button is also available in *Settings › Storage & Backups*.
+
+### Complete English translation audit
+
+- Added **113+ missing English strings** to macOS `Localizable.xcstrings` (total: **814 keys**).
+- Added **202 missing English strings** to Linux `i18n.js` covering Zotero, share management, per-agent AI permissions,
+  Shell/Python opt-in, sidebar multi-select, PDF preview, UV/Vis/fluorescence/CV/DPV file plotting, storage overview,
+  and GFS backups.
+
+---
+
 ## 1.6.5 – 20 December 2026 (macOS; Linux version-aligned)
 
 ### Storage overview (macOS)

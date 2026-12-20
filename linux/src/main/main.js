@@ -143,7 +143,11 @@ function registerIPC() {
   ipcMain.handle('backups:restore', (_e, url, projects) => {
     if (path.dirname(path.resolve(url)) !== path.resolve(paths.backupsDirectory)) return null;
     let restored;
-    try { restored = normalizeProjects(JSON.parse(fs.readFileSync(url, 'utf8'))); } catch (e) { return null; }
+    try {
+      const parsed = persistence.history.loadBackup(url);
+      if (!parsed) return null;
+      restored = normalizeProjects(parsed);
+    } catch (e) { return null; }
     persistence.save(normalizeProjects(projects), true);
     const safety = persistence.history.safetyBackup(persistence.saveURL);
     return { projects: restored, safety };

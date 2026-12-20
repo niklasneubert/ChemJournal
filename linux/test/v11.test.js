@@ -186,20 +186,23 @@ test('ReShiki-Ablauf mit einem Ersatzprogramm: öffnen, Sichern bemerken, render
   assert.deepStrictEqual(new ReShikiBridge(() => null, () => {}).open(null), { error: 'notFound' });
 });
 
-test('Tägliche Backups bleiben 30 Tage, manuelle bleiben immer', () => {
+test('GFS-Backups: 0–7d täglich, 8–30d wöchentlich, 31–365d monatlich, manuelle bleiben', () => {
   const dir = tmp();
   const h = new JournalHistory(path.join(dir, 'Versionen'), path.join(dir, 'Backups'));
   const journal = path.join(dir, 'ChemJournalData.json');
-  fs.writeFileSync(journal, '[]');
+  fs.writeFileSync(journal, JSON.stringify([{ id: 'init', title: 'Init', experiments: [] }]));
   const start = new Date(2027, 0, 10, 12);
   h.manualBackup(journal, start);
-  for (let day = 0; day < 45; day++) h.dailyBackup(journal, new Date(start.getTime() + day * 86400000));
+  for (let day = 0; day < 45; day++) {
+    fs.writeFileSync(journal, JSON.stringify([{ id: 'p', title: `Tag ${day}`, experiments: [] }]));
+    h.dailyBackup(journal, new Date(start.getTime() + day * 86400000));
+  }
   const names = h.backups().map(b => path.basename(b.url));
-  const daily = names.filter(n => /^ChemJournal-\d{4}-\d{2}-\d{2}\.json$/.test(n));
-  const monthly = names.filter(n => /^ChemJournal-Monat-\d{4}-\d{2}\.json$/.test(n));
-  assert.strictEqual(daily.length, 31);
+  const daily = names.filter(n => /^ChemJournal-\d{4}-\d{2}-\d{2}\.json(\.gz)?$/.test(n));
+  const monthly = names.filter(n => /^ChemJournal-Monat-\d{4}-\d{2}\.json(\.gz)?$/.test(n));
+  assert.ok(daily.length < 20, `expected < 20 GFS backups, got ${daily.length}`);
+  assert.ok(daily.length >= 10, `expected >= 10 GFS backups, got ${daily.length}`);
   assert.strictEqual(monthly.length, 1);
   assert.ok(names.some(n => n.includes('manuell')));
-  assert.ok(daily.includes(`ChemJournal-${dayString(new Date(start.getTime() + 44 * 86400000))}.json`));
-  assert.ok(!daily.includes(`ChemJournal-${dayString(new Date(start.getTime() + 13 * 86400000))}.json`));
+  assert.ok(daily.some(n => n.startsWith(`ChemJournal-${dayString(new Date(start.getTime() + 44 * 86400000))}.json`)));
 });

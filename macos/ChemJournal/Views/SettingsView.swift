@@ -298,10 +298,19 @@ private struct StorageSettingsView: View {
             }
 
             Section {
-                HStack {
-                    Text("Tagesbackups bleiben 30 Tage. Eine zusätzliche Monatssicherung bleibt auch bei längeren Pausen erhalten. Erst nach erfolgreicher Prüfung einer neueren Monatssicherung wird die ältere entfernt.")
+                HStack(alignment: .top, spacing: 10) {
+                    Text("0–7 Tage: täglich · 8–30 Tage: wöchentlich · 31–365 Tage: monatlich · > 1 Jahr: jährlich. Reaktionsbilder werden dedupliziert und Backups automatisch per gzip komprimiert.")
                         .font(.caption).foregroundStyle(.secondary)
                     Spacer()
+                    Button("Speicher optimieren") {
+                        Task {
+                            if let res = await store.compactStorage() {
+                                let freed = ByteCountFormatter.string(fromByteCount: res.freedBytes, countStyle: .file)
+                                message = String(localized: "Optimiert: \(res.migratedBackups) Backups, \(res.migratedVersions) Versionen komprimiert · \(freed) gespart.")
+                            }
+                            await reloadBackups()
+                        }
+                    }
                     Button("Jetzt sichern") {
                         Task {
                             let url = await store.backupNow()

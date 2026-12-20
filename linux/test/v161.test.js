@@ -131,10 +131,10 @@ test('Modell & Backups: Lager, isAdded, Projekt-Inventory und Monatssicherung', 
     fs.writeFileSync(journalFile, JSON.stringify(projects));
     const hist = new JournalHistory(path.join(dir, 'Versionen'), path.join(dir, 'Backups'));
     hist.dailyBackup(journalFile, new Date('2026-11-15T12:00:00Z'));
-    assert.ok(fs.existsSync(path.join(dir, 'Backups', 'ChemJournal-Monat-2026-11.json')));
+    assert.ok(fs.existsSync(path.join(dir, 'Backups', 'ChemJournal-Monat-2026-11.json.gz')));
     hist.dailyBackup(journalFile, new Date('2026-12-19T12:00:00Z'));
-    assert.ok(fs.existsSync(path.join(dir, 'Backups', 'ChemJournal-Monat-2026-12.json')));
-    assert.equal(fs.existsSync(path.join(dir, 'Backups', 'ChemJournal-Monat-2026-11.json')), false);
+    assert.ok(fs.existsSync(path.join(dir, 'Backups', 'ChemJournal-Monat-2026-12.json.gz')));
+    assert.equal(fs.existsSync(path.join(dir, 'Backups', 'ChemJournal-Monat-2026-11.json.gz')), false);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

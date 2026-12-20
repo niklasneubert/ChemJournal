@@ -161,6 +161,6 @@ test('Backup zurückspielen: Sicherung des aktuellen Stands vorher', () => {
   p.save(project('Neu'));
   const safety = p.history.safetyBackup(paths.journalFile);
   assert.ok(path.basename(safety).startsWith('ChemJournal-vor-Wiederherstellen-'));
-  assert.strictEqual(JSON.parse(fs.readFileSync(safety, 'utf8'))[0].title, 'Neu');
-  assert.strictEqual(JSON.parse(fs.readFileSync(backup, 'utf8'))[0].title, 'Alt');
+  assert.strictEqual(p.history.loadBackup(safety)[0].title, 'Neu');
+  assert.strictEqual(p.history.loadBackup(backup)[0].title, 'Alt');
 });

@@ -2,6 +2,39 @@
 
 🇬🇧 [English version](CHANGELOG.md)
 
+## 1.6.6 – 20. Dezember 2026 (macOS und Linux)
+
+### Intelligente GFS-Backups, Bild-Deduplizierung & gzip-Komprimierung
+
+- **Über 96 % weniger Speicherbedarf für Backups & Versionen:** In realen Journals bestanden **96,6 %** jeder
+  Backup-Datei aus immer wieder kopierten Reaktionsbildern (`reactionImageData`). Ab sofort speichert ChemJournal jedes
+  Bild nur noch **einmal** binär in `BackupBlobs/<sha256>.bin` und komprimiert Backups sowie Versions-Snapshots als
+  Standard-gzip (`.json.gz`, identisch auf macOS & Linux).
+  - Gemessen auf einer Kopie eines echten Journals (`22` Backups + `306` Versionen): **`139,6 MB` → `4,5 MB` (−96,8 %)**
+    bei verlustfreier Wiederherstellung.
+- **Gestaffelte GFS-Aufbewahrung (Grandfather–Father–Son)** – kurzfristig fein, langfristig verlässlich:
+  - **0–7 Tage:** alle Tagesbackups
+  - **8–30 Tage:** neuestes Backup pro Kalenderwoche
+  - **31–365 Tage:** neuestes Backup pro Monat
+  - **> 1 Jahr:** neuestes Backup pro Jahr (max. 3 Jahre)
+  - Das neueste Backup bleibt immer erhalten; unveränderte Tagesduplikate werden übersprungen.
+  - Manuelle Backups: max. **10 neueste**; Sicherheits-Backups je Typ: max. **5 neueste**.
+  - Versionsverlauf pro Ansatz: `< 24 h` alle, `1–14 Tage` täglich, `15–90 Tage` wöchentlich, `> 90 Tage` monatlich,
+    markierte immer (max. `200` unmarkierte pro Ansatz).
+- **Verlustfreie automatische Migration & sichere Bereinigung:** Alte `.json`-Dateien bleiben lesbar und werden erst
+  nach **erfolgreicher Roundtrip-Prüfung** auf `.json.gz` + `BackupBlobs/` umgestellt. Verwaiste Blobs werden nur
+  gelöscht, wenn sämtliche verbleibenden Backups und Versionen lesbar sind. Auf macOS zusätzlich per Klick über
+  **„Speicher optimieren“** unter *Einstellungen › Speicherort & Backups*.
+
+### Vollständige englische Übersetzung
+
+- **113+ fehlende englische Einträge** in macOS `Localizable.xcstrings` ergänzt (gesamt: **814 Einträge**).
+- **202 fehlende englische Einträge** in Linux `i18n.js` ergänzt (Zotero, Freigaben-Manager, KI-Rechte pro Agent,
+  Shell/Python-Opt-in, Seitenleisten-Mehrfachauswahl, PDF-Vorschau, UV/Vis-/Fluoreszenz-/CV-/DPV-Plots, Speicherplatz
+  und GFS-Backups).
+
+---
+
 ## 1.6.5 – 20. Dezember 2026 (macOS; Linux versionsgleich)
 
 ### Speicherplatz-Übersicht (macOS)

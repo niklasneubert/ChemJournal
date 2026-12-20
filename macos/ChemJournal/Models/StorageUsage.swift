@@ -74,6 +74,8 @@ nonisolated enum StorageScanner {
         // 3. Support-Unterordner
         let backupsURL = paths.backupsDirectory
         let backupsStats = measure(url: backupsURL, fm: fm)
+        let blobsURL = paths.blobsDirectory
+        let blobsStats = measure(url: blobsURL, fm: fm)
 
         let versionsURL = paths.versionsDirectory
         let versionsStats = measure(url: versionsURL, fm: fm)
@@ -92,6 +94,7 @@ nonisolated enum StorageScanner {
         // Sonstiges innerhalb von Application Support/ChemJournal
         let knownNames: Set<String> = [
             backupsURL.lastPathComponent,
+            blobsURL.lastPathComponent,
             versionsURL.lastPathComponent,
             drawingsURL.lastPathComponent,
             aiChatURL.lastPathComponent,
@@ -162,9 +165,11 @@ nonisolated enum StorageScanner {
             StorageCategory(
                 id: .backups,
                 title: String(localized: "Backups"),
-                detail: String(localized: "Tägliche automatische Sicherungen"),
-                bytes: backupsStats.bytes,
-                itemCount: backupsStats.count,
+                detail: blobsStats.count > 0
+                    ? String(localized: "GFS-gestaffelt, komprimiert · \(blobsStats.count) deduplizierte Bilder")
+                    : String(localized: "GFS-gestaffelt (7d täglich, 30d wöchentl., 12M monatl.)"),
+                bytes: backupsStats.bytes + blobsStats.bytes,
+                itemCount: backupsStats.count + blobsStats.count,
                 primaryURL: fm.fileExists(atPath: backupsURL.path) ? backupsURL : nil,
                 isCleanable: false
             ),

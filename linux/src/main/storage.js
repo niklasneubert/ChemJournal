@@ -76,7 +76,12 @@ class JournalPersistence {
     }
     this.knownModificationTime = this.mtime();
     const p = this.decode(this.saveURL);
-    if (p) { this.mainFileIsValid = true; this.history.seed(p); return { kind: 'loaded', projects: p }; }
+    if (p) {
+      this.mainFileIsValid = true;
+      this.history.seed(p);
+      try { this.history.compactExistingStorage(); } catch (_e) { /* sicher weitermachen */ }
+      return { kind: 'loaded', projects: p };
+    }
     // Beschädigt: Original sichern, bevor irgendetwas überschrieben wird
     this.mainFileIsValid = false;
     const stamp = isoNoMs(new Date()).replace(/:/g, '-');

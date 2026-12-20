@@ -265,21 +265,32 @@ struct JournalHistoryTests {
         #expect(history.backups().count == 2)
     }
 
-    @Test("Tägliche Backups bleiben 30 Tage, manuelle bleiben immer")
+    @Test("GFS-Retention: 0–7d täglich, 8–30d wöchentlich, 31–365d monatlich, manuelle bleiben")
     func backupRetention() throws {
         let dir = try tempDirectory()
         let history = makeHistory(dir)
         let journal = dir.appendingPathComponent("ChemJournalData.json")
-        try Data("[]".utf8).write(to: journal)
         let start = Date(timeIntervalSince1970: 1_800_000_000)
+        try JSONEncoder().encode([Project(title: "Start")]).write(to: journal)
         history.manualBackup(of: journal, now: start)
-        for day in 0..<45 { history.dailyBackup(of: journal, now: start + Double(day) * 86_400) }
+        for day in 0..<45 {
+            // Distinct content per day so dedup skip doesn't hide retention behavior
+            try JSONEncoder().encode([Project(title: "Tag \(day)")]).write(to: journal)
+            history.dailyBackup(of: journal, now: start + Double(day) * 86_400)
+        }
         let names = history.backups().map(\.url.lastPathComponent)
         let daily = names.filter { !$0.contains("manuell") }
-        #expect(daily.count == 31)   // heute und die 30 Tage davor
+        let newestDay = JournalHistory.dayString(start + 44 * 86_400)
         #expect(names.contains { $0.contains("manuell") })
-        #expect(daily.contains("ChemJournal-\(JournalHistory.dayString(start + 44 * 86_400)).json"))
-        #expect(!daily.contains("ChemJournal-\(JournalHistory.dayString(start + 13 * 86_400)).json"))
+        #expect(daily.contains { $0.hasPrefix("ChemJournal-\(newestDay).json") })
+        // 0–7 days: all 8 kept
+        for d in 37...44 {
+            let ds = JournalHistory.dayString(start + Double(d) * 86_400)
+            #expect(daily.contains { $0.hasPrefix("ChemJournal-\(ds).json") })
+        }
+        // Significantly fewer backups than old 31 daily copies, while still keeping an older monthly/weekly point!
+        #expect(daily.count < 20)
+        #expect(daily.contains { $0 < "ChemJournal-\(JournalHistory.dayString(start + 20 * 86_400))" })
     }
 
     @Test func monthlyBackupSurvivesInactivityAndFailedReplacement() throws {
@@ -287,20 +298,78 @@ struct JournalHistoryTests {
         let history = makeHistory(dir)
         let journal = dir.appending(path: "source.json")
         let start = Date(timeIntervalSince1970: 1705320000)
-        let initial = try JSONEncoder().encode([Project(title: "Vor der Pause")])
-        try initial.write(to: journal)
+        let initialProjects = [Project(title: "Vor der Pause")]
+        try JSONEncoder().encode(initialProjects).write(to: journal)
         let first = try #require(history.monthlyBackup(of: journal, now: start))
         #expect(history.monthlyBackup(of: journal, now: start + 86400) == nil)
         let later = start + 220 * 86400
         try Data("invalid".utf8).write(to: journal)
         #expect(history.monthlyBackup(of: journal, now: later) == nil)
-        #expect(try Data(contentsOf: first) == initial)
-        let resumed = try JSONEncoder().encode([Project(title: "Nach der Pause")])
-        try resumed.write(to: journal)
+        #expect(history.loadBackup(first) == initialProjects)
+        let resumedProjects = [Project(title: "Nach der Pause")]
+        try JSONEncoder().encode(resumedProjects).write(to: journal)
         let replacement = try #require(history.monthlyBackup(of: journal, now: later))
-        #expect(try Data(contentsOf: replacement) == resumed)
+        #expect(history.loadBackup(replacement) == resumedProjects)
         #expect(!FileManager.default.fileExists(atPath: first.path))
         #expect(history.backups().count == 1)
+    }
+
+    @Test("Komprimierung & Bild-Deduplizierung sparen massiv Speicher bei verlustfreiem Roundtrip")
+    func compressionDeduplicationAndCompaction() throws {
+        let dir = try tempDirectory()
+        let history = makeHistory(dir)
+        let fakeImage = Data((0..<40_000).map { UInt8($0 % 251) })
+        let base64Image = fakeImage.base64EncodedString()
+
+        func makeProjects(_ title: String) -> [Project] {
+            var stage = Stage(title: "Stufe 1", summary: "")
+            stage.reactionImageData = fakeImage
+            return [Project(title: title, experiments: [Experiment(title: title, summary: "", stages: [stage])])]
+        }
+
+        // Write 3 legacy uncompressed JSON backups sharing the exact same reaction image
+        let fm = FileManager.default
+        try fm.createDirectory(at: history.backupsDirectory, withIntermediateDirectories: true)
+        var rawTotal: Int64 = 0
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        var newestProjects: [Project] = []
+        for i in 0..<3 {
+            let p = makeProjects("Tag \(i)")
+            if i == 0 { newestProjects = p }
+            let data = try JSONEncoder().encode(p)
+            let url = history.backupsDirectory.appendingPathComponent("ChemJournal-\(JournalHistory.dayString(now - Double(i) * 86_400)).json")
+            try data.write(to: url)
+            rawTotal += Int64(data.count)
+        }
+        #expect(base64Image.count > 40_000)
+
+        let res = history.compactExistingStorage(now: now)
+        #expect(res.migratedBackups == 3)
+        #expect(res.freedBytes > rawTotal / 2)
+
+        // Exactly 1 deduplicated blob file stored!
+        let blobs = (try fm.contentsOfDirectory(at: history.blobsDirectory, includingPropertiesForKeys: nil)).filter { $0.pathExtension == "bin" }
+        #expect(blobs.count == 1)
+
+        // Every migrated .json.gz restores exact original image bytes!
+        for b in history.backups() {
+            #expect(b.isCompressed)
+            let loaded = try #require(history.loadBackup(b.url))
+            #expect(loaded.first?.experiments.first?.stages.first?.reactionImageData == fakeImage)
+        }
+
+        // Duplicate unchanged daily backup is skipped
+        let journal = dir.appendingPathComponent("ChemJournalData.json")
+        try JSONEncoder().encode(newestProjects).write(to: journal)
+        #expect(history.dailyBackup(of: journal, now: now + 86_400) == nil)
+
+        // GC must keep referenced blob, delete unreferenced fake blob
+        let orphan = history.blobsDirectory.appendingPathComponent("deadbeefdeadbeefdeadbeef.bin")
+        try Data([1, 2, 3, 4]).write(to: orphan)
+        let gcFreed = history.garbageCollectBlobs()
+        #expect(gcFreed == 4)
+        #expect(!fm.fileExists(atPath: orphan.path))
+        #expect(fm.fileExists(atPath: blobs[0].path))
     }
 
     @Test("Speichern legt Versionen und das tägliche Backup automatisch an")
@@ -361,7 +430,8 @@ struct StorageSwitchTests {
         #expect(store.projects.map(\.title) == ["Alt"])
         let safetyURL = try #require(safety)
         #expect(safetyURL.lastPathComponent.hasPrefix("ChemJournal-vor-Wiederherstellen-"))
-        let saved = try JSONDecoder().decode([Project].self, from: Data(contentsOf: safetyURL))
+        let history = JournalHistory(versionsDirectory: p.versionsDirectory, backupsDirectory: p.backupsDirectory, blobsDirectory: p.blobsDirectory)
+        let saved = try #require(history.loadBackup(safetyURL))
         #expect(saved.map(\.title) == ["Neu"])
         store.waitForPendingWrites()
         let onDisk = try JSONDecoder().decode([Project].self, from: Data(contentsOf: p.journalFile))
