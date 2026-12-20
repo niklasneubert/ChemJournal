@@ -2,6 +2,31 @@
 
 🇬🇧 [English version](CHANGELOG.md)
 
+## 1.6.5 – 20. Dezember 2026 (macOS; Linux versionsgleich)
+
+### Speicherplatz-Übersicht (macOS)
+
+- **Neuer Bereich „Speicherplatz“ in den Einstellungen:** zeigt den gesamten Platzbedarf von ChemJournal
+  (`ChemJournal.app`, Journal-Daten, tägliche Backups, Versionsverlauf, Zeichnungen, KI-Chat, CAS- & NMR-Daten sowie
+  temporäre Dateien/Caches) mit interaktivem **Donut-Diagramm**, **segmentiertem Speicherbalken**, Prozentanteilen,
+  Finder-Links und sicherer Ein-Klick-Bereinigung für temporäre Dateien & Caches (Journal, Backups und Versionen
+  bleiben unberührt).
+
+### UI-Verbesserungen & Fehlerbehebungen (macOS)
+
+- **Stabile Einstellungs-Leiste ohne Flimmern:** `TabView`-Toolbar durch eine eigene, ruhige Kopfzeile mit sanft
+  gleitendem `matchedGeometryEffect`-Indikator ersetzt.
+- **Trennlinie bei „Gelöschte Ansätze“ korrigiert:** `HSplitView` durch `HStack` + `Divider()` ersetzt, sodass die
+  vertikale Linie sauber unterhalb der Kopfzeile endet.
+- **Flüssige Mehrfachauswahl in der Seitenleiste:** kein Neuaufbau der `List` mehr beim Klick auf *Auswählen* –
+  Projektnamen und Ordnersymbole flackern nicht mehr, Checkboxen, Badges und Aktionsleiste animieren per `spring`.
+- **Ruhiger Hover bei Spektren-Plots:** feste Kopfzeilenhöhe in `SpectrumChartView` und mehr Abstand auf der Y-Achse,
+  sodass der Graph beim Überfahren mit der Maus nicht mehr verrückt.
+
+*(Linux wird für Versionsgleichheit ebenfalls als 1.6.5 bereitgestellt; die obigen Fixes betrafen ausschließlich die macOS-SwiftUI-Oberfläche.)*
+
+---
+
 ## 1.6.4 – 19. Dezember 2026 (macOS und Linux)
 
 ### Automatisches Plotten von UV/Vis-, Fluoreszenz-, CV- & DPV-Dateien

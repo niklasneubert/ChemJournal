@@ -22,18 +22,18 @@ Get the latest version from the **[Releases page](../../releases/latest)** – w
 
 | System | Version | File |
 |---|---|---|
-| macOS 15 (Sequoia) or newer, Apple Silicon and Intel | 1.6.4 | [`ChemJournal-1.6.4-macOS.dmg`](https://github.com/niklasneubert/ChemJournal/releases/download/v1.6.4/ChemJournal-1.6.4-macOS.dmg) |
-| Linux x86_64 (most PCs) | 1.6.4 | [`ChemJournal-1.6.4-x86_64.AppImage`](https://github.com/niklasneubert/ChemJournal/releases/download/v1.6.4/ChemJournal-1.6.4-x86_64.AppImage) |
-| Linux ARM64 | 1.6.4 | [`ChemJournal-1.6.4-arm64.AppImage`](https://github.com/niklasneubert/ChemJournal/releases/download/v1.6.4/ChemJournal-1.6.4-arm64.AppImage) |
-| Linux, as plain archive | 1.6.4 | [`ChemJournal-1.6.4-x64.tar.gz`](https://github.com/niklasneubert/ChemJournal/releases/download/v1.6.4/ChemJournal-1.6.4-x64.tar.gz) / [`ChemJournal-1.6.4-arm64.tar.gz`](https://github.com/niklasneubert/ChemJournal/releases/download/v1.6.4/ChemJournal-1.6.4-arm64.tar.gz) |
+| macOS 15 (Sequoia) or newer, Apple Silicon and Intel | 1.6.5 | [`ChemJournal-1.6.5-macOS.dmg`](https://github.com/niklasneubert/ChemJournal/releases/download/v1.6.5/ChemJournal-1.6.5-macOS.dmg) |
+| Linux x86_64 (most PCs) | 1.6.5 | [`ChemJournal-1.6.5-x86_64.AppImage`](https://github.com/niklasneubert/ChemJournal/releases/download/v1.6.5/ChemJournal-1.6.5-x86_64.AppImage) |
+| Linux ARM64 | 1.6.5 | [`ChemJournal-1.6.5-arm64.AppImage`](https://github.com/niklasneubert/ChemJournal/releases/download/v1.6.5/ChemJournal-1.6.5-arm64.AppImage) |
+| Linux, as plain archive | 1.6.5 | [`ChemJournal-1.6.5-x64.tar.gz`](https://github.com/niklasneubert/ChemJournal/releases/download/v1.6.5/ChemJournal-1.6.5-x64.tar.gz) / [`ChemJournal-1.6.5-arm64.tar.gz`](https://github.com/niklasneubert/ChemJournal/releases/download/v1.6.5/ChemJournal-1.6.5-arm64.tar.gz) |
 
 **macOS:** open the `.dmg` and drag ChemJournal into *Applications*. The app is not notarised by Apple (that needs a paid developer account), so on first launch macOS will block it once: open *System Settings › Privacy & Security* and click **Open Anyway**.
 
 **Linux:** make the AppImage executable and start it – no installation needed:
 
 ```bash
-chmod +x ChemJournal-1.6.4-x86_64.AppImage
-./ChemJournal-1.6.4-x86_64.AppImage
+chmod +x ChemJournal-1.6.5-x86_64.AppImage
+./ChemJournal-1.6.5-x86_64.AppImage
 ```
 
 Want to try it with data? Import one of the [example experiments](examples/) via *Ablage › Ansatz importieren (.chemjournal)*.
@@ -149,7 +149,7 @@ xcodebuild -project macos/ChemJournal.xcodeproj -scheme ChemJournal test
 cd linux && npm install && npm run vendor && npm start
 ```
 
-<sub>Note: screenshots and videos were captured on macOS with a synthetic example journal. Linux 1.6.4 provides feature parity and uses the exact same file format.</sub>
+<sub>Note: screenshots and videos were captured on macOS with a synthetic example journal. Linux 1.6.5 provides feature parity and uses the exact same file format.</sub>
 
 ## Repository layout
 
@@ -163,7 +163,7 @@ docs/       Demo videos (MP4), preview GIFs and screenshots
 
 ## How this app was made
 
-ChemJournal is an AI-assisted project: the code for the macOS app, the Linux version, Smart Extract, the training-data generator, the bundled offline QM-NMR simulator, the multi-agent AI chat (Claude Code, Codex, Antigravity) and the Zotero library integration was written with **Google Gemini Flash 3.8** and **Claude Opus 5.5** (Anthropic). The idea, the requirements from day-to-day lab work and all decisions come from me. Every feature is covered by automated tests (**181 on macOS, 51 on Linux**) and the Smart Extract evaluation corpus.
+ChemJournal is an AI-assisted project: the code for the macOS app, the Linux version, Smart Extract, the training-data generator, the bundled offline QM-NMR simulator, the multi-agent AI chat (Claude Code, Codex, Antigravity) and the Zotero library integration was written with **Google Gemini Flash 3.8** and **Claude Opus 5.5** (Anthropic). The idea, the requirements from day-to-day lab work and all decisions come from me. Every feature is covered by automated tests (**182 on macOS, 51 on Linux**) and the Smart Extract evaluation corpus.
 
 ## License
 

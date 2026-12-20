@@ -22,18 +22,18 @@ Die aktuelle Version gibt es unter **[Releases](../../releases/latest)** – was
 
 | System | Version | Datei |
 |---|---|---|
-| macOS 15 (Sequoia) oder neuer, Apple-Chip und Intel | 1.6.4 | [`ChemJournal-1.6.4-macOS.dmg`](https://github.com/niklasneubert/ChemJournal/releases/download/v1.6.4/ChemJournal-1.6.4-macOS.dmg) |
-| Linux x86_64 (die meisten PCs) | 1.6.4 | [`ChemJournal-1.6.4-x86_64.AppImage`](https://github.com/niklasneubert/ChemJournal/releases/download/v1.6.4/ChemJournal-1.6.4-x86_64.AppImage) |
-| Linux ARM64 | 1.6.4 | [`ChemJournal-1.6.4-arm64.AppImage`](https://github.com/niklasneubert/ChemJournal/releases/download/v1.6.4/ChemJournal-1.6.4-arm64.AppImage) |
-| Linux als Archiv | 1.6.4 | [`ChemJournal-1.6.4-x64.tar.gz`](https://github.com/niklasneubert/ChemJournal/releases/download/v1.6.4/ChemJournal-1.6.4-x64.tar.gz) / [`ChemJournal-1.6.4-arm64.tar.gz`](https://github.com/niklasneubert/ChemJournal/releases/download/v1.6.4/ChemJournal-1.6.4-arm64.tar.gz) |
+| macOS 15 (Sequoia) oder neuer, Apple-Chip und Intel | 1.6.5 | [`ChemJournal-1.6.5-macOS.dmg`](https://github.com/niklasneubert/ChemJournal/releases/download/v1.6.5/ChemJournal-1.6.5-macOS.dmg) |
+| Linux x86_64 (die meisten PCs) | 1.6.5 | [`ChemJournal-1.6.5-x86_64.AppImage`](https://github.com/niklasneubert/ChemJournal/releases/download/v1.6.5/ChemJournal-1.6.5-x86_64.AppImage) |
+| Linux ARM64 | 1.6.5 | [`ChemJournal-1.6.5-arm64.AppImage`](https://github.com/niklasneubert/ChemJournal/releases/download/v1.6.5/ChemJournal-1.6.5-arm64.AppImage) |
+| Linux als Archiv | 1.6.5 | [`ChemJournal-1.6.5-x64.tar.gz`](https://github.com/niklasneubert/ChemJournal/releases/download/v1.6.5/ChemJournal-1.6.5-x64.tar.gz) / [`ChemJournal-1.6.5-arm64.tar.gz`](https://github.com/niklasneubert/ChemJournal/releases/download/v1.6.5/ChemJournal-1.6.5-arm64.tar.gz) |
 
 **macOS:** `.dmg` öffnen und ChemJournal in den Ordner *Programme* ziehen. Die App ist nicht von Apple beglaubigt (dafür bräuchte es ein kostenpflichtiges Entwicklerkonto). Beim ersten Start blockiert macOS sie deshalb einmal: *Systemeinstellungen › Datenschutz & Sicherheit* öffnen und **Dennoch öffnen** klicken.
 
 **Linux:** AppImage ausführbar machen und starten, keine Installation nötig:
 
 ```bash
-chmod +x ChemJournal-1.6.4-x86_64.AppImage
-./ChemJournal-1.6.4-x86_64.AppImage
+chmod +x ChemJournal-1.6.5-x86_64.AppImage
+./ChemJournal-1.6.5-x86_64.AppImage
 ```
 
 Zum Ausprobieren mit Daten: einen der [Beispiel-Ansätze](examples/) über *Ablage › Ansatz importieren (.chemjournal)* laden.
@@ -149,11 +149,11 @@ xcodebuild -project macos/ChemJournal.xcodeproj -scheme ChemJournal test
 cd linux && npm install && npm run vendor && npm start
 ```
 
-<sub>Hinweis: Screenshots und Videos stammen aus der macOS-App mit einem isolierten Beispiel-Journal. Linux 1.6.4 bietet Funktionsparität und nutzt exakt dasselbe Dateiformat.</sub>
+<sub>Hinweis: Screenshots und Videos stammen aus der macOS-App mit einem isolierten Beispiel-Journal. Linux 1.6.5 bietet Funktionsparität und nutzt exakt dasselbe Dateiformat.</sub>
 
 ## Wie die App entstanden ist
 
-ChemJournal ist ein KI-gestütztes Projekt: Der Code der Mac-App, der Linux-Version, von Smart Extract, des Trainingsdaten-Generators, des eingebündelten Offline-QM-NMR-Simulators, des Multi-Agenten-KI-Chats (Claude Code, Codex, Antigravity) sowie der Zotero-Bibliotheksintegration wurde mit **Google Gemini Flash 3.8** und **Claude Opus 5.5** (Anthropic) geschrieben. Idee, Anforderungen aus dem Laboralltag und alle Entscheidungen kommen von mir. Jede Funktion ist durch automatische Tests abgedeckt (**181 unter macOS, 51 unter Linux**) und durch das Smart-Extract-Testkorpus.
+ChemJournal ist ein KI-gestütztes Projekt: Der Code der Mac-App, der Linux-Version, von Smart Extract, des Trainingsdaten-Generators, des eingebündelten Offline-QM-NMR-Simulators, des Multi-Agenten-KI-Chats (Claude Code, Codex, Antigravity) sowie der Zotero-Bibliotheksintegration wurde mit **Google Gemini Flash 3.8** und **Claude Opus 5.5** (Anthropic) geschrieben. Idee, Anforderungen aus dem Laboralltag und alle Entscheidungen kommen von mir. Jede Funktion ist durch automatische Tests abgedeckt (**182 unter macOS, 51 unter Linux**) und durch das Smart-Extract-Testkorpus.
 
 ## Lizenz
 

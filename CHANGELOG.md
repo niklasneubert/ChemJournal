@@ -2,6 +2,31 @@
 
 🇩🇪 [Deutsche Version](CHANGELOG.de.md)
 
+## 1.6.5 – 20 December 2026 (macOS; Linux version-aligned)
+
+### Storage overview (macOS)
+
+- **New *Speicherplatz* settings tab:** shows the total disk footprint of ChemJournal (`ChemJournal.app`, journal
+  files, daily backups, version history, drawings, AI chat, CAS & NMR databases, and temporary files/caches) with an
+  interactive SwiftUI **donut chart**, a **horizontal segmented bar**, per-category percentages, Finder reveal buttons,
+  and a safe one-click cleanup for temporary files & caches (never touches journal data, backups, or versions).
+
+### UI polish & fixes (macOS)
+
+- **Settings window overhaul:** replaced the legacy `TabView` toolbar with a custom, rock-solid header bar featuring a
+  smooth sliding `matchedGeometryEffect` active indicator – eliminating tab-bar flicker when switching categories.
+- **Deleted experiments divider fix:** replaced `HSplitView` with `HStack` + `Divider()` so the vertical separator
+  stops cleanly below the settings header bar.
+- **Smooth sidebar multi-select:** removed `isSelectingForExport` from the sidebar `List` `.id(...)` and kept
+  `NavigationLink` rows stable, eliminating project-header flicker and enabling smooth spring animations for checkboxes,
+  order badges, and the bottom action bar.
+- **Spectrum plot hover fix:** locked the `SpectrumChartView` header height and widened the left y-axis margin so
+  hovering over UV/Vis, fluorescence, CV, or DPV curves never shifts the plot vertically.
+
+*(Linux is rebuilt as 1.6.5 for version alignment; the fixes above applied only to the macOS SwiftUI interface.)*
+
+---
+
 ## 1.6.4 – 19 December 2026 (macOS and Linux)
 
 ### Automatic UV/Vis, fluorescence, CV & DPV plotting
