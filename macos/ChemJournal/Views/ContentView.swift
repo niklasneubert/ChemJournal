@@ -100,41 +100,53 @@ struct ContentView: View {
                     )
                     DisclosureGroup(isExpanded: isExpandedBinding) {
                         ForEach(project.experiments) { experiment in
-                            let rowContent = experimentRowContent(experiment: experiment, hits: results.hits[experiment.id])
-                            Group {
+                            let isPicked = selectedForExport.contains(experiment.id)
+                            let orderIdx = selectedForExport.firstIndex(of: experiment.id)
+                            NavigationLink(value: SidebarItem.experiment(experiment.id)) {
+                                HStack(spacing: 0) {
+                                    Image(systemName: isPicked ? "checkmark.circle.fill" : "circle")
+                                        .foregroundStyle(isPicked ? Color.accentColor : Color.secondary)
+                                        .font(.title3)
+                                        .frame(width: isSelectingForExport ? 26 : 0, alignment: .leading)
+                                        .opacity(isSelectingForExport ? 1 : 0)
+                                        .scaleEffect(isSelectingForExport ? 1 : 0.65)
+                                        .clipped()
+                                        .allowsHitTesting(false)
+                                    experimentRowContent(experiment: experiment, hits: results.hits[experiment.id])
+                                    if isSelectingForExport, let orderIdx {
+                                        Spacer(minLength: 4)
+                                        Text("\(orderIdx + 1)")
+                                            .font(.caption.bold().monospacedDigit())
+                                            .foregroundStyle(.white)
+                                            .frame(minWidth: 20, minHeight: 20)
+                                            .background(Color.accentColor, in: Circle())
+                                            .transition(.scale(scale: 0.6).combined(with: .opacity))
+                                    }
+                                }
+                            }
+                            .overlay {
                                 if isSelectingForExport {
-                                    Button { toggleExportSelection(experiment.id) } label: {
-                                        HStack(spacing: 8) {
-                                            Image(systemName: selectedForExport.contains(experiment.id) ? "checkmark.circle.fill" : "circle")
-                                                .foregroundStyle(selectedForExport.contains(experiment.id) ? Color.accentColor : Color.secondary)
-                                                .font(.title3)
-                                            rowContent
-                                            Spacer(minLength: 4)
-                                            if let orderIdx = selectedForExport.firstIndex(of: experiment.id) {
-                                                Text("\(orderIdx + 1)")
-                                                    .font(.caption.bold().monospacedDigit())
-                                                    .foregroundStyle(.white)
-                                                    .frame(minWidth: 20, minHeight: 20)
-                                                    .background(Color.accentColor, in: Circle())
-                                            }
+                                    Button {
+                                        withAnimation(.spring(response: 0.26, dampingFraction: 0.85)) {
+                                            toggleExportSelection(experiment.id)
                                         }
-                                        .contentShape(Rectangle())
+                                    } label: {
+                                        Color.clear.contentShape(Rectangle())
                                     }
                                     .buttonStyle(.plain)
-                                } else {
-                                    NavigationLink(value: SidebarItem.experiment(experiment.id)) {
-                                        rowContent
-                                    }
+                                    .accessibilityLabel(isPicked ? "Aus PDF-Auswahl entfernen" : "Für PDF-Export markieren")
                                 }
                             }
                             .draggable(experiment.id.uuidString)
                             .contextMenu {
                                 Button(action: {
-                                    if !isSelectingForExport { isSelectingForExport = true }
-                                    toggleExportSelection(experiment.id)
+                                    withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                                        if !isSelectingForExport { isSelectingForExport = true }
+                                        toggleExportSelection(experiment.id)
+                                    }
                                 }) {
-                                    Label(selectedForExport.contains(experiment.id) ? "Aus PDF-Auswahl entfernen" : "Für PDF-Export markieren",
-                                          systemImage: selectedForExport.contains(experiment.id) ? "checkmark.circle.fill" : "checkmark.circle")
+                                    Label(isPicked ? "Aus PDF-Auswahl entfernen" : "Für PDF-Export markieren",
+                                          systemImage: isPicked ? "checkmark.circle.fill" : "checkmark.circle")
                                 }
                                 if !selectedForExport.isEmpty {
                                     Button(action: exportSidebarSelection) {
@@ -192,17 +204,22 @@ struct ContentView: View {
             // Liste bei jedem Suchbegriff neu aufbauen: Beim Filtern während des Tippens blieben sonst Zeilen aus
             // halb fertigen Übergängen übereinander stehen (Treffer doppelt gezeichnet). Die neue Liste würde den
             // Fokus übernehmen – deshalb geht er ans Suchfeld zurück.
-            .id("\(searchText)|\(filterMarked)|\(filterTag ?? "")|\(isSelectingForExport)")
+            .id("\(searchText)|\(filterMarked)|\(filterTag ?? "")")
             .safeAreaInset(edge: .top) {
                 if isFiltering { filterBanner }
             }
             .safeAreaInset(edge: .bottom) {
                 if isSelectingForExport {
                     exportSelectionBar(visibleProjects: results.projects)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
             .onChange(of: isSelectingForExport) { _, active in
-                if !active { selectedForExport.removeAll() }
+                if !active {
+                    withAnimation(.spring(response: 0.26, dampingFraction: 0.88)) {
+                        selectedForExport.removeAll()
+                    }
+                }
             }
             .searchable(text: $searchText, prompt: "Suchen: Ansatz, Chemikalie, CAS …")
             .searchFocused($searchFieldFocused)
@@ -226,7 +243,7 @@ struct ContentView: View {
                     .help("Neues Projekt, neuer Ansatz oder Ansatz importieren")
                     filterMenu(tags: tags)
                     Button {
-                        withAnimation(.easeInOut(duration: 0.15)) {
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
                             if isSelectingForExport {
                                 isSelectingForExport = false
                                 selectedForExport.removeAll()
@@ -236,6 +253,7 @@ struct ContentView: View {
                         }
                     } label: {
                         Label("Auswählen", systemImage: isSelectingForExport ? "checkmark.circle.fill" : "checkmark.circle")
+                            .contentTransition(.symbolEffect(.replace))
                     }
                     .help("Mehrere Ansätze markieren und gemeinsam als PDF exportieren")
                     CalculatorToolbarButton()
@@ -382,20 +400,28 @@ struct ContentView: View {
                     .monospacedDigit()
                 Spacer(minLength: 4)
                 Button("Alle") {
-                    for id in visibleIDs where !selectedForExport.contains(id) {
-                        selectedForExport.append(id)
+                    withAnimation(.spring(response: 0.26, dampingFraction: 0.85)) {
+                        for id in visibleIDs where !selectedForExport.contains(id) {
+                            selectedForExport.append(id)
+                        }
                     }
                 }
                 .buttonStyle(.borderless)
                 .font(.caption)
                 .disabled(visibleIDs.isEmpty)
-                Button("Leeren") { selectedForExport.removeAll() }
-                    .buttonStyle(.borderless)
-                    .font(.caption)
-                    .disabled(selectedForExport.isEmpty)
+                Button("Leeren") {
+                    withAnimation(.spring(response: 0.26, dampingFraction: 0.85)) {
+                        selectedForExport.removeAll()
+                    }
+                }
+                .buttonStyle(.borderless)
+                .font(.caption)
+                .disabled(selectedForExport.isEmpty)
                 Button("Fertig") {
-                    isSelectingForExport = false
-                    selectedForExport.removeAll()
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                        isSelectingForExport = false
+                        selectedForExport.removeAll()
+                    }
                 }
                 .buttonStyle(.borderless)
                 .font(.caption)
